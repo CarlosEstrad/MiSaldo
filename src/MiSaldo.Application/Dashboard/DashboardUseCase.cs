@@ -7,24 +7,11 @@ using MiSaldo.Domain.Engine;
 namespace MiSaldo.Application.Dashboard;
 
 /// <summary>
-/// The indicators of one period, straight from <see cref="FinancialEngine"/>:
-/// the API never recomputes them (RNF-MAN-02, R13.3). Amounts are decimal
-/// strings; free money is shown as it is, negative included (RF-DSH-09, RN-F09).
+/// Builds the dashboard of a scope: the period containing today, a given
+/// period, a month or a year (R5). Everything comes from
+/// <see cref="FinancialEngine"/> (RNF-MAN-02). The movements are read once per
+/// request (design G8).
 /// </summary>
-public sealed record DashboardDto(
-    PeriodDto Period,
-    string Currency,
-    string ReceivedIncome,
-    string PaidExpense,
-    string OutstandingObligations,
-    string CarryOver,
-    string CashOnHand,
-    string Reserved,
-    string FreeMoney,
-    bool FreeMoneyIsNegative,
-    decimal BudgetConsumption);
-
-/// <summary>Builds the dashboard of a period: the one asked for, or the one containing today.</summary>
 public sealed class GetDashboardHandler
 {
     private readonly PeriodHandlers _periods;
@@ -50,38 +37,62 @@ public sealed class GetDashboardHandler
         _currentUser = currentUser;
     }
 
-    public async Task<Result<DashboardDto>> HandleAsync(Guid? periodId, CancellationToken cancellationToken = default)
+    public async Task<Result<DashboardDto>> HandleAsync(DashboardQuery query, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(query);
         if (await CurrentSettings.LoadAsync(_currentUser, _users, cancellationToken) is not { } settings)
         {
             return Result.Failure<DashboardDto>(CurrentUserErrors.NoUser);
         }
 
-        // Without an id, the period of today; a day without a period is a 404, never a new period (CP-20).
-        var periodResult = periodId is { } id
-            ? await _periods.GetAsync(id, cancellationToken)
-            : await _periods.GetForDateAsync(null, cancellationToken);
-        if (periodResult.IsFailure)
+        if (DashboardScope.Validate(query) is { } invalid)
         {
-            return Result.Failure<DashboardDto>(periodResult.Error!);
+            return Result.Failure<DashboardDto>(invalid);
         }
 
-        var dto = periodResult.Value;
         var periods = await _periodRepository.ListAsync(cancellationToken);
-        var period = periods.Single(p => p.Id == dto.Id);
+        ResolvedScope resolved;
+        if (query.Month is not null || query.Year is not null)
+        {
+            resolved = DashboardScope.ForCalendar(query, periods);
+        }
+        else
+        {
+            // Without a scope, the period of today; a day without a period is a 404, never a new period (CP-20).
+            var periodResult = query.PeriodId is { } id
+                ? await _periods.GetAsync(id, cancellationToken)
+                : await _periods.GetForDateAsync(null, cancellationToken);
+            if (periodResult.IsFailure)
+            {
+                return Result.Failure<DashboardDto>(periodResult.Error!);
+            }
+
+            var dto = periodResult.Value;
+            var period = periods.Single(p => p.Id == dto.Id);
+            resolved = new ResolvedScope(
+                new DashboardScopeDto(DashboardScopeKind.Period, period.StartDate, period.EndDate, period.Id, null, null),
+                period.Range,
+                PeriodHandlers.OpeningBalance(period, periods),
+                dto);
+        }
+
         var currency = settings.PrimaryCurrency;
+        var load = resolved.Range;
+        var incomes = await _incomes.ListForRangeAsync(load.Start, load.End, cancellationToken);
+        var expenses = await _expenses.ListForRangeAsync(load.Start, load.End, cancellationToken);
 
         var indicators = FinancialEngine.Compute(new EngineInput
         {
-            Range = period.Range,
+            Range = resolved.Range,
             Currency = currency,
-            CarryOver = new Money(PeriodHandlers.OpeningBalance(period, periods), currency),
-            Incomes = await _incomes.ListForRangeAsync(period.StartDate, period.EndDate, cancellationToken),
-            Expenses = await _expenses.ListForRangeAsync(period.StartDate, period.EndDate, cancellationToken),
+            CarryOver = new Money(resolved.CarryOver, currency),
+            Incomes = incomes,
+            Expenses = expenses,
         });
 
         return Result.Success(new DashboardDto(
-            dto,
+            resolved.Scope,
+            resolved.Period,
             currency.Code,
             MoneyText.Format(indicators.ReceivedIncome),
             MoneyText.Format(indicators.PaidExpense),

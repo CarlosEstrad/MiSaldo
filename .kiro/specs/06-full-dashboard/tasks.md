@@ -37,7 +37,7 @@ corriendo** (Testcontainers con PostgreSQL).
     existentes); el CI no detecta cambios pendientes del modelo.
   - _Requisitos: R7.2_
 
-- [ ] 3. Alcances del dashboard y contrato de respuesta
+- [x] 3. Alcances del dashboard y contrato de respuesta
   - `DashboardQuery` y `DashboardScope`: periodo actual, `periodId`, `month`
     (`yyyy-MM`) o `year`; más de uno es 400; arrastre según G3.
   - Respuesta con `scope` y `period` nulo en los alcances de mes y año, sin

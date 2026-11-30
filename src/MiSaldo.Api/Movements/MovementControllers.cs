@@ -263,19 +263,27 @@ public sealed class ExpensesController : ApiControllerBase
     }
 }
 
-/// <summary>The indicators of a period (RF-DSH-02, R13). A financial route: needs a verified email.</summary>
+/// <summary>The indicators of a period, a month or a year (RF-DSH-02, RF-DSH-07). A financial route: needs a verified email.</summary>
 [Authorize(Policy = AuthPolicies.VerifiedEmail)]
 [Route($"{ApiRoutes.V1}/dashboard")]
 public sealed class DashboardController : ApiControllerBase
 {
-    /// <summary>The dashboard of <c>periodId</c>, or of the period containing today.</summary>
+    /// <summary>
+    /// The dashboard of one scope: <c>periodId</c>, <c>month</c> (<c>yyyy-MM</c>)
+    /// or <c>year</c>; with none, the period containing today. More than one is a 400.
+    /// </summary>
     [HttpGet]
     [ProducesResponseType<DashboardDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(
-        [FromServices] GetDashboardHandler handler, CancellationToken cancellationToken, [FromQuery] Guid? periodId = null)
+        [FromServices] GetDashboardHandler handler,
+        CancellationToken cancellationToken,
+        [FromQuery] Guid? periodId = null,
+        [FromQuery] string? month = null,
+        [FromQuery] int? year = null)
     {
-        var result = await handler.HandleAsync(periodId, cancellationToken);
+        var result = await handler.HandleAsync(new DashboardQuery(periodId, month, year), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error!);
     }
 }
