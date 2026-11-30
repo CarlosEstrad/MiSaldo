@@ -134,8 +134,8 @@ salario de un ingreso ocasional.
 2. Los ingresos existentes DEBERÁN quedar con el tipo "otro" tras la migración.
 3. SI el tipo no es uno de los permitidos, el sistema DEBERÁ rechazarlo con 400.
 
-> Por confirmar: la lista de tipos de ingreso es una propuesta; el SRS solo dice
-> "tipo".
+> Lista aceptada para F1 (el SRS solo dice "tipo"). Se puede ampliar más
+> adelante agregando valores, sin cambiar los ingresos ya registrados.
 
 ### Requisito 6 — Pruebas
 
