@@ -41,4 +41,15 @@ public sealed record DashboardDto(
     string Reserved,
     string FreeMoney,
     bool FreeMoneyIsNegative,
-    decimal BudgetConsumption);
+    decimal BudgetConsumption,
+    AnnualDto Annual);
+
+/// <summary>Received income and paid expense of one month of the year (R3).</summary>
+public sealed record MonthTotalsDto(int Month, string ReceivedIncome, string PaidExpense);
+
+/// <summary>
+/// The calendar year of the scope (design G4): received income and paid expense
+/// of the whole year and of each of its 12 months, from the engine, without
+/// carry-over (RN-F13). The months always add up to the year (R3.3).
+/// </summary>
+public sealed record AnnualDto(int Year, string ReceivedIncome, string PaidExpense, IReadOnlyList<MonthTotalsDto> Months);

@@ -225,6 +225,98 @@ public sealed class DashboardEndpointsTests : IDisposable
         Assert.Equal("0", dashboard.GetProperty("receivedIncome").GetString());
     }
 
+    // --- Task 4: annual totals and monthly series ---
+
+    [Fact]
+    public async Task The_year_and_its_months_count_each_movement_once_in_the_month_of_its_date()
+    {
+        using var session = await _host.SignInAsync();
+        var year = Today.Year - 1;
+        DateOnly On(int month, int day) => new(year, month, day);
+
+        await ReceivedIncomeAsync(session.Client, "100000", On(1, 1));
+        await ReceivedIncomeAsync(session.Client, "200000", On(1, 31));
+        await ReceivedIncomeAsync(session.Client, "300000", On(2, 1));
+        await ReceivedIncomeAsync(session.Client, "400000", On(12, 31));
+        await ReceivedIncomeAsync(session.Client, "50000", On(1, 1).AddDays(-1));
+        await ReceivedIncomeAsync(session.Client, "70000", On(12, 31).AddDays(1));
+        await ExpenseAsync(session.Client, "250000", On(1, 20), ("150000", On(2, 1)), ("50000", On(12, 31)));
+
+        var annual = (await OkAsync(session.Client, $"?year={year}")).GetProperty("annual");
+
+        Assert.Equal(year, annual.GetProperty("year").GetInt32());
+        Assert.Equal("1000000", annual.GetProperty("receivedIncome").GetString());
+        Assert.Equal("200000", annual.GetProperty("paidExpense").GetString());
+
+        var months = annual.GetProperty("months").EnumerateArray().ToList();
+        Assert.Equal(Enumerable.Range(1, 12), months.Select(m => m.GetProperty("month").GetInt32()));
+        var expected = new Dictionary<int, (string Income, string Paid)>
+        {
+            [1] = ("300000", "0"),
+            [2] = ("300000", "150000"),
+            [12] = ("400000", "50000"),
+        };
+        foreach (var month in months)
+        {
+            var number = month.GetProperty("month").GetInt32();
+            var (income, paid) = expected.GetValueOrDefault(number, ("0", "0"));
+            Assert.Equal(income, month.GetProperty("receivedIncome").GetString());
+            Assert.Equal(paid, month.GetProperty("paidExpense").GetString());
+        }
+
+        // The parts add up to the whole (R3.3).
+        Assert.Equal(1_000_000m, months.Sum(m => decimal.Parse(m.GetProperty("receivedIncome").GetString()!, CultureInfo.InvariantCulture)));
+        Assert.Equal(200_000m, months.Sum(m => decimal.Parse(m.GetProperty("paidExpense").GetString()!, CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public async Task A_month_shows_the_year_it_belongs_to()
+    {
+        using var session = await _host.SignInAsync();
+        var june = new DateOnly(Today.Year - 1, 6, 1);
+        await ReceivedIncomeAsync(session.Client, "800000", june.AddDays(9));
+        await ReceivedIncomeAsync(session.Client, "200000", new DateOnly(Today.Year - 1, 11, 3));
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(june)}");
+
+        Assert.Equal("800000", dashboard.GetProperty("receivedIncome").GetString());
+        var annual = dashboard.GetProperty("annual");
+        Assert.Equal(Today.Year - 1, annual.GetProperty("year").GetInt32());
+        Assert.Equal("1000000", annual.GetProperty("receivedIncome").GetString());
+    }
+
+    [Fact]
+    public async Task A_period_shows_the_year_it_starts_in_and_the_year_has_no_carry_over()
+    {
+        using var session = await _host.SignInAsync();
+        var first = await CreateMonthPeriodAsync(session.Client, FirstOfMonth(-1));
+        await ReceivedIncomeAsync(session.Client, "600000", FirstOfMonth(-1).AddDays(1));
+        Assert.Equal(HttpStatusCode.OK, (await session.Client.PostAsync($"{Periods}/{first.GetProperty("id").GetGuid()}/close", null, Ct)).StatusCode);
+        var current = await CreateMonthPeriodAsync(session.Client, FirstOfMonth(0));
+        await ReceivedIncomeAsync(session.Client, "100000", Today);
+
+        var dashboard = await OkAsync(session.Client, string.Empty);
+        Assert.Equal("600000", dashboard.GetProperty("carryOver").GetString());
+
+        var annual = dashboard.GetProperty("annual");
+        Assert.Equal(DateOnly.Parse(current.GetProperty("startDate").GetString()!, CultureInfo.InvariantCulture).Year, annual.GetProperty("year").GetInt32());
+        // Only the flows of the year: the carry-over is not income (RN-F13).
+        var expected = FirstOfMonth(-1).Year == Today.Year ? "700000" : "100000";
+        Assert.Equal(expected, annual.GetProperty("receivedIncome").GetString());
+    }
+
+    [Fact]
+    public async Task A_year_without_movements_has_twelve_months_in_zero()
+    {
+        using var session = await _host.SignInAsync();
+        var annual = (await OkAsync(session.Client, $"?year={Today.Year - 3}")).GetProperty("annual");
+
+        Assert.Equal("0", annual.GetProperty("receivedIncome").GetString());
+        var months = annual.GetProperty("months").EnumerateArray().ToList();
+        Assert.Equal(12, months.Count);
+        Assert.All(months, m => Assert.Equal("0", m.GetProperty("paidExpense").GetString()));
+    }
+
     [Theory]
     [InlineData("?periodId=00000000-0000-0000-0000-000000000001&month=2026-01")]
     [InlineData("?month=2026-01&year=2026")]

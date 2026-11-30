@@ -48,7 +48,7 @@ corriendo** (Testcontainers con PostgreSQL).
     las pruebas existentes del dashboard siguen pasando.
   - _Requisitos: R5.1, R5.2, R5.4, R5.5, R8.3_
 
-- [ ] 4. Totales anuales y serie mensual
+- [x] 4. Totales anuales y serie mensual
   - Bloque `annual` con el año del alcance (G4): ingreso recibido y gasto pagado
     del año y de cada uno de sus 12 meses, con el motor (G5).
   - Pruebas 🐳: valores exactos con movimientos en los bordes de mes y de año;
