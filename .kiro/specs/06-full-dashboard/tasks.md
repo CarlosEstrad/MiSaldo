@@ -19,7 +19,7 @@ corriendo** (Testcontainers con PostgreSQL).
 
 ## Tasks
 
-- [ ] 1. Rango de fechas en el motor
+- [x] 1. Rango de fechas en el motor
   - Agregar `DateRange` en `Domain.Common` (`Contains`, `Month`, `Year`, fin ≥
     inicio) y `FinancialPeriod.Range`.
   - Reemplazar `EngineInput.Period` por `EngineInput.Range` y ajustar los sitios

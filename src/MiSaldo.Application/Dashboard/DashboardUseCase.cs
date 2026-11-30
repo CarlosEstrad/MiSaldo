@@ -73,7 +73,7 @@ public sealed class GetDashboardHandler
 
         var indicators = FinancialEngine.Compute(new EngineInput
         {
-            Period = period,
+            Range = period.Range,
             Currency = currency,
             CarryOver = new Money(PeriodHandlers.OpeningBalance(period, periods), currency),
             Incomes = await _incomes.ListForRangeAsync(period.StartDate, period.EndDate, cancellationToken),

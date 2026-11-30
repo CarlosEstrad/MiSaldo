@@ -245,7 +245,7 @@ public sealed class PeriodHandlers
         var opening = OpeningBalance(period, periods);
         var indicators = FinancialEngine.Compute(new EngineInput
         {
-            Period = period,
+            Range = period.Range,
             Currency = currency,
             CarryOver = new Money(opening, currency),
             Incomes = await _incomes.ListForRangeAsync(period.StartDate, period.EndDate, cancellationToken),

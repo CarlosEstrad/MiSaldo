@@ -8,13 +8,17 @@ using MiSaldo.Domain.Savings;
 namespace MiSaldo.Domain.Engine;
 
 /// <summary>
-/// Everything the engine needs to compute one period's indicators. The caller
-/// supplies the movements and the carry-over; the engine filters each movement
-/// by its own date against the period range (RN-M02) and never mutates anything.
+/// Everything the engine needs to compute the indicators of a date range: a
+/// period (pass <see cref="FinancialPeriod.Range"/>), a month or a year. The
+/// caller supplies the movements and the carry-over; the engine filters each
+/// movement by its own date against the range (RN-M02), so passing more
+/// movements than the range needs never changes the result. It never mutates
+/// anything.
 /// </summary>
 public sealed record EngineInput
 {
-    public required FinancialPeriod Period { get; init; }
+    /// <summary>The dates whose movements count, both ends included.</summary>
+    public required DateRange Range { get; init; }
 
     public required Currency Currency { get; init; }
 

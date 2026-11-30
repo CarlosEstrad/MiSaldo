@@ -42,8 +42,11 @@ public sealed class FinancialPeriod
 
     public bool IsClosed { get; private set; }
 
+    /// <summary>The period's dates as a range, for the financial engine. Not stored: derived from the dates.</summary>
+    public DateRange Range => new(StartDate, EndDate);
+
     /// <summary>True when the given date falls within the period, inclusive.</summary>
-    public bool Contains(DateOnly date) => date >= StartDate && date <= EndDate;
+    public bool Contains(DateOnly date) => Range.Contains(date);
 
     /// <summary>
     /// The period's status relative to <paramref name="today"/> (RF-PRD-05, D-02).

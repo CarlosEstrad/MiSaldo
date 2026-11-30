@@ -18,14 +18,14 @@ public static class FinancialEngine
         ArgumentNullException.ThrowIfNull(input);
 
         var currency = input.Currency;
-        var period = input.Period;
+        var range = input.Range;
         var carryOver = input.CarryOver ?? Money.Zero(currency);
 
         // RN-F02: received income with reception date inside the period.
         var receivedIncome = Money.Zero(currency);
         foreach (var income in input.Incomes)
         {
-            if (income.IsReceived && income.ReceivedDate is { } d && period.Contains(d))
+            if (income.IsReceived && income.ReceivedDate is { } d && range.Contains(d))
             {
                 receivedIncome += income.Value;
             }
@@ -37,7 +37,7 @@ public static class FinancialEngine
         {
             foreach (var payment in expense.Payments)
             {
-                if (period.Contains(payment.Date))
+                if (range.Contains(payment.Date))
                 {
                     expensePaid += payment.Value;
                 }
@@ -48,7 +48,7 @@ public static class FinancialEngine
         var creditPayments = Money.Zero(currency);
         foreach (var payment in input.CreditPayments)
         {
-            if (period.Contains(payment.Date))
+            if (range.Contains(payment.Date))
             {
                 creditPayments += payment.Value;
             }
@@ -62,7 +62,7 @@ public static class FinancialEngine
         var outstanding = Money.Zero(currency);
         foreach (var expense in input.Expenses)
         {
-            if (period.Contains(expense.Date))
+            if (range.Contains(expense.Date))
             {
                 outstanding += expense.Outstanding();
             }
@@ -73,7 +73,7 @@ public static class FinancialEngine
         var withdrawals = Money.Zero(currency);
         foreach (var txn in input.Savings)
         {
-            if (!period.Contains(txn.Date))
+            if (!range.Contains(txn.Date))
             {
                 continue;
             }
@@ -92,7 +92,7 @@ public static class FinancialEngine
         var pendingInstallments = Money.Zero(currency);
         foreach (var installment in input.CreditInstallments)
         {
-            if (installment.IsOpen && period.Contains(installment.DueDate))
+            if (installment.IsOpen && range.Contains(installment.DueDate))
             {
                 pendingInstallments += installment.Amount;
             }

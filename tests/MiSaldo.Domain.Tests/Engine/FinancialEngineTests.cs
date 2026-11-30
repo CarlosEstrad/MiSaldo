@@ -51,7 +51,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m)],
             Expenses = [PaidExpense(500_000m)],
@@ -69,7 +69,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m)],
             Expenses = [PaidExpense(500_000m), UnpaidExpense(300_000m)],
@@ -87,7 +87,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m)],
             Savings =
@@ -108,7 +108,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_500_000m)],
             Expenses =
@@ -136,7 +136,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m), Planned(1_000_000m)],
         };
@@ -151,7 +151,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m, on: new DateOnly(2026, 2, 5))],
         };
@@ -165,7 +165,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             CarryOver = Cop1(500_000m),
             Incomes = [Received(1_000_000m)],
@@ -181,7 +181,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(500_000m)],
             Expenses = [UnpaidExpense(900_000m)],
@@ -199,7 +199,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(1_000_000m)],
             Expenses = [PaidExpense(800_000m)],
@@ -214,7 +214,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Expenses = [PaidExpense(100_000m)],
         };
@@ -232,7 +232,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m)],
             CreditPayments =
@@ -252,7 +252,7 @@ public class FinancialEngineTests
     {
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(2_000_000m)],
             Expenses = [PaidExpense(300_000m)],
@@ -279,7 +279,7 @@ public class FinancialEngineTests
 
         var input = new EngineInput
         {
-            Period = Period,
+            Range = Period.Range,
             Currency = Cop,
             Incomes = [Received(1_000_000m)],
             CreditInstallments = credit.Installments,
