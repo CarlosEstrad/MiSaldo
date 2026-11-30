@@ -33,5 +33,8 @@ public sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         FinancialEntityConfig.AddUserScopedFields(builder);
+
+        // A range of a user's expenses is read by expense date (RN-M02, RNF-REN-01).
+        builder.HasIndex("UserId", nameof(Expense.Date));
     }
 }

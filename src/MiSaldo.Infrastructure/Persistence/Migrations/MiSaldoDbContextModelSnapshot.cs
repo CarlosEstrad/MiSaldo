@@ -430,6 +430,8 @@ namespace MiSaldo.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("UserId", "Date");
+
                     b.ToTable("expenses", null, t =>
                         {
                             t.HasCheckConstraint("ck_expense_budget_positive", "budgeted_amount > 0");
@@ -489,6 +491,8 @@ namespace MiSaldo.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpenseId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "Date");
 
                     b.HasIndex("UserId", "IdempotencyKey")
                         .IsUnique()
@@ -562,6 +566,10 @@ namespace MiSaldo.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "Date");
+
+                    b.HasIndex("UserId", "ReceivedDate");
 
                     b.ToTable("income_transactions", null, t =>
                         {

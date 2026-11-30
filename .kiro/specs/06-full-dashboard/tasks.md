@@ -29,7 +29,7 @@ corriendo** (Testcontainers con PostgreSQL).
     esperados.
   - _Requisitos: R1.2, R5.2, R8.1_
 
-- [ ] 2. Índices por usuario y fecha
+- [x] 2. Índices por usuario y fecha
   - Índices compuestos en `income_transactions (UserId, Date)` y
     `(UserId, ReceivedDate)`, `expenses (UserId, Date)` y
     `expense_payments (UserId, Date)`, con la migración `DashboardIndexes`.

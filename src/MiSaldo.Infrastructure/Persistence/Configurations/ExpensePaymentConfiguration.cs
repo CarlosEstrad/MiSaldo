@@ -33,6 +33,9 @@ public sealed class ExpensePaymentConfiguration : IEntityTypeConfiguration<Expen
         // a single row (RNF-DAT-03). A partial unique index over
         // (UserId, IdempotencyKey) enforces it only when a key is present, so
         // payments without a key are unaffected.
+        // Payments in a date range, for the expenses paid inside it (RN-M02, RNF-REN-01).
+        builder.HasIndex("UserId", nameof(ExpensePayment.Date));
+
         builder.HasIndex("UserId", "IdempotencyKey")
             .IsUnique()
             .HasFilter("\"IdempotencyKey\" IS NOT NULL");

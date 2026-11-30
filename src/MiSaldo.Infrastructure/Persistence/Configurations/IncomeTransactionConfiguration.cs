@@ -24,5 +24,10 @@ public sealed class IncomeTransactionConfiguration : IEntityTypeConfiguration<In
             "ck_income_value_positive", "value_amount > 0"));
 
         FinancialEntityConfig.AddUserScopedFields(builder);
+
+        // A range of a user's incomes is read by planned date or by reception
+        // date (RN-F02); the dashboard reads up to a year at once (RNF-REN-01).
+        builder.HasIndex("UserId", nameof(IncomeTransaction.Date));
+        builder.HasIndex("UserId", nameof(IncomeTransaction.ReceivedDate));
     }
 }
