@@ -73,7 +73,7 @@ corriendo** (Testcontainers con PostgreSQL).
     cuenta sin movimientos; dinero libre negativo con su marca.
   - _Requisitos: R4.1–R4.3, R6.1–R6.3_
 
-- [ ] 7. 🐳 Rendimiento con 10.000 movimientos
+- [x] 7. 🐳 Rendimiento con 10.000 movimientos
   - Sembrar un usuario con 10.000 movimientos en dos años (ingresos recibidos,
     gastos y pagos en varias categorías).
   - Medir 30 lecturas tras un calentamiento, para el periodo, un mes y un año;
