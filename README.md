@@ -92,6 +92,13 @@ enlace.
 dotnet test tests/MiSaldo.Api.Tests
 ```
 
+La prueba de rendimiento del dashboard siembra 10.000 movimientos y mide 120
+lecturas (unos 30 s). En el CI corre siempre; en local se puede omitir:
+
+```bash
+dotnet test --filter "Category!=Performance"
+```
+
 Toda la suite:
 
 ```bash
@@ -444,6 +451,44 @@ Sesión desde el navegador:
 Los errores siguen el formato Problem Details con un `code` estable y el
 `correlationId` de la petición.
 
+### Dashboard
+
+`GET /api/v1/dashboard` calcula todo con el motor financiero del dominio; la API
+no hace cuentas por su cuenta y los montos llegan como texto decimal.
+
+| Parámetro | Alcance |
+|---|---|
+| *(ninguno)* | El periodo que contiene hoy; 404 `period.none_for_date` si no hay, y nunca lo crea |
+| `periodId=<id>` | Ese periodo |
+| `month=2026-01` | Del día 1 al último día del mes; no necesita periodos |
+| `year=2026` | Del 1 de enero al 31 de diciembre |
+| `categoryId=<id>` | Se suma a cualquier alcance: limita las cifras de gasto a esa categoría |
+
+Solo se acepta un alcance a la vez (400 `dashboard.ambiguous_scope`).
+
+La respuesta trae:
+- `scope`: el alcance y las fechas realmente usadas.
+- Los indicadores: ingreso recibido, gasto pagado, obligaciones, arrastre, caja,
+  reservado, dinero libre (negativo incluido) y consumo del presupuesto.
+- `byCategory`: pagado, pendiente y participación de cada categoría con
+  movimientos; suman el gasto pagado.
+- `annual`: ingreso recibido y gasto pagado del año del alcance y de sus 12
+  meses; los meses suman el año.
+- Señales para el cliente: `hasData` por bloque, `budgetConsumptionHasData`
+  (sin ingresos ni arrastre el consumo es "sin datos") y `budgetAlert` (desde el
+  80 %).
+
+Detalles a tener en cuenta:
+- En un mes o un año, el arrastre es el del primer periodo que empieza dentro
+  del rango; si ninguno empieza ahí, es cero.
+- El año de `annual` es el pedido, el del mes, o el de la fecha de inicio del
+  periodo. No incluye arrastre.
+- Con `categoryId`, caja, dinero libre y las señales de consumo vienen en `null`,
+  porque una sola categoría contra todo el ingreso sería engañosa. El ingreso
+  recibido y el arrastre se mantienen completos.
+- Los nombres de las claves son estables: el cliente los usa para buscar sus
+  textos de ayuda, y una prueba de contrato falla si cambian.
+
 ## Hoja de ruta
 
 - [x] Motor de caja y dinero libre
@@ -451,6 +496,7 @@ Los errores siguen el formato Problem Details con un `code` estable y el
 - [x] Modelo de datos en PostgreSQL y aislamiento por usuario
 - [x] Autenticación, perfil y periodos
 - [x] Ingresos, gastos y dashboard (API)
+- [x] Dashboard completo: totales anuales, gastos por categoría y filtros (API)
 - [ ] Frontend web (Angular)
 - [ ] Historial, auditoría consultable y privacidad (exportar y eliminar cuenta)
 - [x] Envío de correos (verificación y recuperación) y sesión web por cookie

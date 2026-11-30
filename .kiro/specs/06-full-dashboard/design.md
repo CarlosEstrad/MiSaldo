@@ -54,12 +54,12 @@ tests/
 | G3 | Arrastre por alcance: periodo → su saldo inicial, como hoy. Mes o año → el saldo inicial del **primer periodo que empieza dentro del rango**; cero si ninguno empieza ahí. | R5.2. Si los periodos no coinciden con los meses (inicio el día 5), los movimientos anteriores a ese periodo cuentan sin arrastre; es la lectura más simple de "el primer periodo del rango". |
 | G4 | El bloque anual usa el año del alcance: el indicado, el del mes, o el de la **fecha de inicio** del periodo. Sin arrastre (RN-F13 son flujos del año). | R1.1. |
 | G5 | Los 12 meses se calculan ejecutando el motor sobre cada mes; los totales anuales, sobre el año completo. | R3.3 (la suma de los meses es el total) se cumple por construcción, y todo sale del motor (R1.2). |
-| G6 | Desglose: los gastos del rango se agrupan por `CategoryId` y el motor se ejecuta por grupo; `share` = pagado de la categoría ÷ pagado total, con 4 decimales. Las categorías archivadas aparecen marcadas. | R2.1–R2.3. La suma de lo pagado por categoría es el pagado total; la suma de `share` puede diferir de 1 por redondeo. |
-| G7 | Filtro `categoryId`: el motor recibe solo los gastos de esa categoría. Ingreso recibido y arrastre se entregan igual; caja, dinero libre, su marca de negativo y el consumo del presupuesto se devuelven `null`. Una categoría que no es del usuario es 404. | R5.3, R5.4. Caja o dinero libre con una sola categoría de gasto serían cifras engañosas. |
+| G6 | Desglose: los gastos del rango se agrupan por `CategoryId` y el motor se ejecuta por grupo; `share` = pagado de la categoría ÷ pagado total, con 4 decimales. Aparece toda categoría con algo pagado o pendiente en el alcance, primero las que más pagaron. Las archivadas aparecen marcadas. `name` es nulo solo si la categoría ya no existiera (el gasto no tiene llave foránea hacia ella). | R2.1–R2.3. La suma de lo pagado por categoría es el pagado total; la suma de `share` puede diferir de 1 por redondeo. |
+| G7 | Filtro `categoryId`: el motor recibe solo los gastos de esa categoría. Ingreso recibido y arrastre se entregan igual; caja, dinero libre, su marca de negativo, el consumo del presupuesto y sus dos señales se devuelven `null`. Una categoría que no es del usuario es 404. | R5.3, R5.4. Caja o dinero libre con una sola categoría de gasto serían cifras engañosas. |
 | G8 | Una sola carga de movimientos por petición: el rango unión del alcance y su año. El motor filtra por fecha, así que recibir de más no cambia ningún resultado. | R7: dos consultas (ingresos y gastos con sus pagos) en lugar de una por bloque. |
 | G9 | Índices compuestos nuevos: `income_transactions (UserId, Date)` y `(UserId, ReceivedDate)`, `expenses (UserId, Date)`, `expense_payments (UserId, Date)`, en la migración `DashboardIndexes`. | R7.2; hoy solo existe el índice por `UserId`. |
 | G10 | Las claves de los indicadores son los nombres de propiedad del JSON (`cashOnHand`, `freeMoney`, …). Son parte del contrato: una prueba falla si cambian. | R6.1 sin duplicar nombres en otra lista; los textos de ayuda viven en el cliente. |
-| G11 | `budgetConsumption` sigue siendo una razón (0,2500 = 25 %), con `budgetConsumptionHasData` (denominador distinto de cero) y `budgetAlert` (consumo ≥ 0,80). | R4.2, R4.3, D-09. |
+| G11 | `budgetConsumption` sigue siendo una razón (0,2500 = 25 %), con `budgetConsumptionHasData` (denominador distinto de cero) y `budgetAlert` (consumo ≥ 0,80). La alerta se evalúa sobre el consumo ya redondeado a 4 decimales, el mismo que ve el cliente. `hasData` es verdadero si hay ingreso recibido, gasto pagado, obligaciones o arrastre. | R4.2, R4.3, D-09. |
 | G12 | La respuesta conserva los campos actuales en el mismo lugar y agrega `scope`, `byCategory`, `annual` y las señales; `period` pasa a ser nulo en los alcances de mes y año. | El contrato crece sin romper a quien ya lo lee. |
 
 ## Components and Interfaces
@@ -97,8 +97,8 @@ Errores nuevos: 400 `dashboard.ambiguous_scope` (más de un alcance), 400
   "freeMoney": "1200000",             // null con categoryId
   "freeMoneyIsNegative": false,       // null con categoryId
   "budgetConsumption": 0.25,          // null con categoryId
-  "budgetConsumptionHasData": true,
-  "budgetAlert": false,
+  "budgetConsumptionHasData": true,   // null con categoryId
+  "budgetAlert": false,               // null con categoryId
   "byCategory": {
     "hasData": true,
     "items": [ { "categoryId": "…", "name": "Arriendo/vivienda", "isArchived": false,
@@ -142,7 +142,8 @@ public sealed record DashboardQuery(Guid? PeriodId, string? Month, int? Year, Gu
 |---|---|
 | Más de un alcance (`periodId`, `month`, `year`) | 400 `dashboard.ambiguous_scope` |
 | `month` que no es `yyyy-MM` o mes fuera de 1–12 | 400 `dashboard.invalid_month` |
-| `year` fuera del rango de fechas soportado | 400 `dashboard.invalid_year` |
+| `year` numérico fuera de 1–9999 | 400 `dashboard.invalid_year` |
+| `year` que no es un número | 400 `request.invalid` (falla al leer el parámetro, antes del caso de uso) |
 | `periodId` inexistente o de otro usuario | 404 `period.not_found` |
 | Sin periodo para hoy (alcance por defecto) | 404 `period.none_for_date` |
 | `categoryId` inexistente o de otro usuario | 404 `category.not_found` |
@@ -172,8 +173,10 @@ Ninguna respuesta de error revela si el recurso existe para otro usuario
     usuario (CP-07).
   - Contrato: el conjunto de nombres de propiedad de la respuesta (G10).
 - **Rendimiento 🐳:** un usuario con 10.000 movimientos repartidos en dos años;
-  tras un calentamiento, 30 lecturas del dashboard anual y del periodo; el
-  percentil 95 es menor a 2 s (RNF-REN-01). Corre en el CI como el resto.
+  tras un calentamiento, 30 lecturas de cada alcance; el percentil 95 es menor a
+  2 s (RNF-REN-01). Corre en el CI como el resto y lleva la categoría
+  `Performance` para omitirla en local. Resultado al implementar: entre 104 ms
+  (año con filtro por categoría) y 311 ms (periodo actual).
 
 ## Correctness Properties
 

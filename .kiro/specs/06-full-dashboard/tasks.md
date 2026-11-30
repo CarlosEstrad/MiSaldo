@@ -81,7 +81,7 @@ corriendo** (Testcontainers con PostgreSQL).
     consultas antes de cambiar el diseño.
   - _Requisitos: R7.1, R7.3, R8.4_
 
-- [ ] 8. Cierre
+- [x] 8. Cierre
   - Verificar la suite completa en verde y el CI sin cambios pendientes del
     modelo.
   - README: el dashboard y sus parámetros.
