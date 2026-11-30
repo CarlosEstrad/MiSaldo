@@ -445,6 +445,129 @@ public sealed class DashboardEndpointsTests : IDisposable
     private static async Task<Guid> PeriodIdAsync(HttpClient client, DateOnly day) =>
         (await ReadAsync(await client.GetAsync($"{Periods}/current?date={DateText(day)}", Ct))).GetProperty("id").GetGuid();
 
+    // --- Task 6: consumption and data signals ---
+
+    [Theory]
+    [InlineData("790000", 0.79, false)]
+    [InlineData("800000", 0.8, true)]
+    [InlineData("1200000", 1.2, true)]
+    public async Task The_budget_alert_fires_from_eighty_percent(string paid, double consumption, bool alert)
+    {
+        using var session = await _host.SignInAsync();
+        var month = FirstOfMonth(-1);
+        await ReceivedIncomeAsync(session.Client, "1000000", month.AddDays(1));
+        await ExpenseAsync(session.Client, paid, month.AddDays(2), (paid, month.AddDays(2)));
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}");
+
+        Assert.Equal((decimal)consumption, dashboard.GetProperty("budgetConsumption").GetDecimal());
+        Assert.True(dashboard.GetProperty("budgetConsumptionHasData").GetBoolean());
+        Assert.Equal(alert, dashboard.GetProperty("budgetAlert").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Spending_without_income_or_carry_over_is_no_data_not_zero_percent()
+    {
+        using var session = await _host.SignInAsync();
+        var month = FirstOfMonth(-1);
+        await ExpenseAsync(session.Client, "100000", month.AddDays(2), ("100000", month.AddDays(2)));
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}");
+
+        Assert.True(dashboard.GetProperty("hasData").GetBoolean());
+        Assert.Equal(0m, dashboard.GetProperty("budgetConsumption").GetDecimal());
+        Assert.False(dashboard.GetProperty("budgetConsumptionHasData").GetBoolean());
+        Assert.False(dashboard.GetProperty("budgetAlert").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Negative_free_money_is_shown_as_it_is_with_its_mark()
+    {
+        using var session = await _host.SignInAsync();
+        var month = FirstOfMonth(-1);
+        await ReceivedIncomeAsync(session.Client, "1000000", month.AddDays(1));
+        await ExpenseAsync(session.Client, "1500000", month.AddDays(2), ("1200000", month.AddDays(2)));
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}");
+
+        Assert.Equal("-200000", dashboard.GetProperty("cashOnHand").GetString());
+        Assert.Equal("-500000", dashboard.GetProperty("freeMoney").GetString());
+        Assert.True(dashboard.GetProperty("freeMoneyIsNegative").GetBoolean());
+    }
+
+    [Fact]
+    public async Task An_account_without_movements_says_so_in_every_block()
+    {
+        using var session = await _host.SignInAsync();
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(FirstOfMonth(0))}");
+
+        Assert.False(dashboard.GetProperty("hasData").GetBoolean());
+        Assert.False(dashboard.GetProperty("budgetConsumptionHasData").GetBoolean());
+        Assert.False(dashboard.GetProperty("byCategory").GetProperty("hasData").GetBoolean());
+        Assert.Empty(dashboard.GetProperty("byCategory").GetProperty("items").EnumerateArray());
+        Assert.False(dashboard.GetProperty("annual").GetProperty("hasData").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_carry_over_alone_is_data()
+    {
+        using var session = await _host.SignInAsync();
+        var first = await CreateMonthPeriodAsync(session.Client, FirstOfMonth(-2));
+        await ReceivedIncomeAsync(session.Client, "300000", FirstOfMonth(-2).AddDays(1));
+        await session.Client.PostAsync($"{Periods}/{first.GetProperty("id").GetGuid()}/close", null, Ct);
+        await CreateMonthPeriodAsync(session.Client, FirstOfMonth(-1));
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(FirstOfMonth(-1))}");
+
+        Assert.Equal("300000", dashboard.GetProperty("carryOver").GetString());
+        Assert.True(dashboard.GetProperty("hasData").GetBoolean());
+        Assert.True(dashboard.GetProperty("budgetConsumptionHasData").GetBoolean());
+        Assert.False(dashboard.GetProperty("byCategory").GetProperty("hasData").GetBoolean());
+    }
+
+    [Fact]
+    public async Task With_a_category_filter_the_consumption_signals_are_null()
+    {
+        var (session, month, rent, _, _) = await ThreeCategoriesAsync();
+        using var _session = session;
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}&categoryId={rent}");
+
+        Assert.Equal(JsonValueKind.Null, dashboard.GetProperty("budgetConsumptionHasData").ValueKind);
+        Assert.Equal(JsonValueKind.Null, dashboard.GetProperty("budgetAlert").ValueKind);
+        Assert.True(dashboard.GetProperty("hasData").GetBoolean());
+        Assert.True(dashboard.GetProperty("byCategory").GetProperty("hasData").GetBoolean());
+    }
+
+    /// <summary>
+    /// The property names are the keys the client uses for its help texts
+    /// (design G10): renaming one is a breaking change, so it must fail here.
+    /// </summary>
+    [Fact]
+    public async Task The_response_keys_are_a_stable_contract()
+    {
+        var (session, month, _, _, _) = await ThreeCategoriesAsync();
+        using var _session = session;
+        await CreateMonthPeriodAsync(session.Client, month);
+        var dashboard = await OkAsync(session.Client, $"?periodId={await PeriodIdAsync(session.Client, month)}");
+
+        static string[] Keys(JsonElement element) => element.EnumerateObject().Select(p => p.Name).ToArray();
+
+        Assert.Equal(
+            ["scope", "period", "currency", "hasData", "receivedIncome", "paidExpense", "outstandingObligations", "carryOver",
+             "cashOnHand", "reserved", "freeMoney", "freeMoneyIsNegative", "budgetConsumption", "budgetConsumptionHasData",
+             "budgetAlert", "byCategory", "annual"],
+            Keys(dashboard));
+        Assert.Equal(["kind", "startDate", "endDate", "periodId", "month", "year", "categoryId"], Keys(dashboard.GetProperty("scope")));
+        Assert.Equal(["hasData", "items"], Keys(dashboard.GetProperty("byCategory")));
+        Assert.Equal(
+            ["categoryId", "name", "isArchived", "paidExpense", "outstandingObligations", "share"],
+            Keys(dashboard.GetProperty("byCategory").GetProperty("items")[0]));
+        Assert.Equal(["year", "hasData", "receivedIncome", "paidExpense", "months"], Keys(dashboard.GetProperty("annual")));
+        Assert.Equal(["month", "receivedIncome", "paidExpense"], Keys(dashboard.GetProperty("annual").GetProperty("months")[0]));
+    }
+
     [Theory]
     [InlineData("?periodId=00000000-0000-0000-0000-000000000001&month=2026-01")]
     [InlineData("?month=2026-01&year=2026")]

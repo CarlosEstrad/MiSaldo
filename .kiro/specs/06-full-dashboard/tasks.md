@@ -65,7 +65,7 @@ corriendo** (Testcontainers con PostgreSQL).
     pagos; el filtro con cada alcance; categoría de otro usuario.
   - _Requisitos: R2.1–R2.4, R5.3, R5.4, R8.2, R8.3_
 
-- [ ] 6. Señales de consumo y de datos
+- [x] 6. Señales de consumo y de datos
   - `budgetConsumptionHasData`, `budgetAlert` (≥ 0,80) y `hasData` en los
     indicadores, el desglose y el bloque anual.
   - Prueba de contrato con el conjunto de nombres de propiedad (G10).

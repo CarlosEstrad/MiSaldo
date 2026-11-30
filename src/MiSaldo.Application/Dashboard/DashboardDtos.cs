@@ -35,11 +35,19 @@ public sealed record DashboardScopeDto(
 /// <see cref="BudgetConsumption"/>) are null, because one category against all
 /// the income would mislead (R5.3). The property names are the stable keys the
 /// client uses for its help texts (R6.1).
+/// <para>
+/// <see cref="HasData"/> tells whether the scope has anything to show (R6.2).
+/// <see cref="BudgetConsumptionHasData"/> is false when there is neither
+/// received income nor carry-over, so the 0 is "no data", not "0 % spent"
+/// (R4.2); <see cref="BudgetAlert"/> is true from 80 % (R4.3, D-09). Both are
+/// null with a category filter, like the consumption itself.
+/// </para>
 /// </summary>
 public sealed record DashboardDto(
     DashboardScopeDto Scope,
     PeriodDto? Period,
     string Currency,
+    bool HasData,
     string ReceivedIncome,
     string PaidExpense,
     string OutstandingObligations,
@@ -49,6 +57,8 @@ public sealed record DashboardDto(
     string? FreeMoney,
     bool? FreeMoneyIsNegative,
     decimal? BudgetConsumption,
+    bool? BudgetConsumptionHasData,
+    bool? BudgetAlert,
     CategoryBreakdownDto ByCategory,
     AnnualDto Annual);
 
@@ -71,7 +81,7 @@ public sealed record CategoryTotalsDto(
 /// (RF-DSH-05). Their paid expense adds up to the scope's paid expense (R2.3);
 /// savings never appear here (R2.4).
 /// </summary>
-public sealed record CategoryBreakdownDto(IReadOnlyList<CategoryTotalsDto> Items);
+public sealed record CategoryBreakdownDto(bool HasData, IReadOnlyList<CategoryTotalsDto> Items);
 
 /// <summary>Received income and paid expense of one month of the year (R3).</summary>
 public sealed record MonthTotalsDto(int Month, string ReceivedIncome, string PaidExpense);
@@ -80,5 +90,6 @@ public sealed record MonthTotalsDto(int Month, string ReceivedIncome, string Pai
 /// The calendar year of the scope (design G4): received income and paid expense
 /// of the whole year and of each of its 12 months, from the engine, without
 /// carry-over (RN-F13). The months always add up to the year (R3.3).
+/// <see cref="HasData"/> is false when nothing was received or paid in the year (R6.2).
 /// </summary>
-public sealed record AnnualDto(int Year, string ReceivedIncome, string PaidExpense, IReadOnlyList<MonthTotalsDto> Months);
+public sealed record AnnualDto(int Year, bool HasData, string ReceivedIncome, string PaidExpense, IReadOnlyList<MonthTotalsDto> Months);

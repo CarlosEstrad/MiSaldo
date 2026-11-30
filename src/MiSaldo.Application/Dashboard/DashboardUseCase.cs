@@ -17,6 +17,9 @@ namespace MiSaldo.Application.Dashboard;
 /// </summary>
 public sealed class GetDashboardHandler
 {
+    /// <summary>The share of the money spent from which the client warns (D-09: 80 %).</summary>
+    public const decimal BudgetAlertThreshold = 0.80m;
+
     private readonly PeriodHandlers _periods;
     private readonly IIncomeRepository _incomes;
     private readonly IExpenseRepository _expenses;
@@ -113,10 +116,17 @@ public sealed class GetDashboardHandler
             Expenses = expenses,
         });
 
+        // A ratio, rounded as the client shows it, so the alert matches the number on screen.
+        var consumption = Ratio(indicators.BudgetConsumption);
+        var consumptionHasData = !(indicators.ReceivedIncome + indicators.CarryOver).IsZero;
+        var hasData = !indicators.ReceivedIncome.IsZero || !indicators.PaidExpense.IsZero
+            || !indicators.OutstandingObligations.IsZero || !indicators.CarryOver.IsZero;
+
         return Result.Success(new DashboardDto(
             resolved.Scope,
             resolved.Period,
             currency.Code,
+            hasData,
             MoneyText.Format(indicators.ReceivedIncome),
             MoneyText.Format(indicators.PaidExpense),
             MoneyText.Format(indicators.OutstandingObligations),
@@ -125,7 +135,9 @@ public sealed class GetDashboardHandler
             MoneyText.Format(indicators.Reserved),
             filtered ? null : MoneyText.Format(indicators.FreeMoney),
             filtered ? null : indicators.FreeMoney.IsNegative,
-            filtered ? null : Ratio(indicators.BudgetConsumption),
+            filtered ? null : consumption,
+            filtered ? null : consumptionHasData,
+            filtered ? null : consumptionHasData && consumption >= BudgetAlertThreshold,
             await ByCategoryAsync(resolved.Range, currency, expenses, indicators.PaidExpense, cancellationToken),
             Annual(year, currency, incomes, expenses)));
     }
@@ -158,7 +170,7 @@ public sealed class GetDashboardHandler
                 MoneyText.Format(c.OutstandingObligations),
                 totalPaid.IsZero ? 0m : Ratio(c.PaidExpense.Amount / totalPaid.Amount)))
             .ToList();
-        return new CategoryBreakdownDto(items);
+        return new CategoryBreakdownDto(items.Count > 0, items);
     }
 
     // A ratio, not money: four decimals are enough to show a percentage with two.
@@ -195,7 +207,8 @@ public sealed class GetDashboardHandler
             })
             .ToList();
 
-        return new AnnualDto(year, MoneyText.Format(whole.ReceivedIncome), MoneyText.Format(whole.PaidExpense), months);
+        var hasData = !whole.ReceivedIncome.IsZero || !whole.PaidExpense.IsZero;
+        return new AnnualDto(year, hasData, MoneyText.Format(whole.ReceivedIncome), MoneyText.Format(whole.PaidExpense), months);
     }
 
     private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
