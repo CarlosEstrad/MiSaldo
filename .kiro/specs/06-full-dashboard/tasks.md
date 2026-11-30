@@ -55,7 +55,7 @@ corriendo** (Testcontainers con PostgreSQL).
     meses sin movimientos en cero; la suma de los meses es el total anual.
   - _Requisitos: R1.1–R1.3, R3.1–R3.3, R8.1, R8.2_
 
-- [ ] 5. Desglose y filtro por categoría
+- [x] 5. Desglose y filtro por categoría
   - Bloque `byCategory` (G6) con nombre, marca de archivada, pagado, obligación
     y participación.
   - Filtro `categoryId` (G7): indicadores de gasto, desglose y bloque anual

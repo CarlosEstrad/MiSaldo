@@ -9,8 +9,9 @@ namespace MiSaldo.Application.Dashboard;
 /// What the client asks for. At most one of <see cref="PeriodId"/>,
 /// <see cref="Month"/> (<c>yyyy-MM</c>) and <see cref="Year"/>; none means the
 /// period that contains today (R5.1).
+/// <see cref="CategoryId"/> filters the expenses and combines with any scope (R5.3).
 /// </summary>
-public sealed record DashboardQuery(Guid? PeriodId = null, string? Month = null, int? Year = null);
+public sealed record DashboardQuery(Guid? PeriodId = null, string? Month = null, int? Year = null, Guid? CategoryId = null);
 
 /// <summary>A resolved scope: its dates, its carry-over and, for a period scope, the period.</summary>
 internal sealed record ResolvedScope(DashboardScopeDto Scope, DateRange Range, decimal CarryOver, PeriodDto? Period);
@@ -60,12 +61,13 @@ internal static class DashboardScope
         {
             var first = ParseMonth(query.Month)!.Value;
             range = DateRange.Month(first.Year, first.Month);
-            scope = new DashboardScopeDto(DashboardScopeKind.Month, range.Start, range.End, null, first.ToString("yyyy-MM", CultureInfo.InvariantCulture), null);
+            scope = new DashboardScopeDto(
+                DashboardScopeKind.Month, range.Start, range.End, null, first.ToString("yyyy-MM", CultureInfo.InvariantCulture), null, query.CategoryId);
         }
         else
         {
             range = DateRange.Year(query.Year!.Value);
-            scope = new DashboardScopeDto(DashboardScopeKind.Year, range.Start, range.End, null, null, query.Year);
+            scope = new DashboardScopeDto(DashboardScopeKind.Year, range.Start, range.End, null, null, query.Year, query.CategoryId);
         }
 
         return new ResolvedScope(scope, range, CarryOverFor(range, periods), null);

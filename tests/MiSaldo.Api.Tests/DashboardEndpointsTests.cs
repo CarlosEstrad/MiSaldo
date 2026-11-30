@@ -56,9 +56,16 @@ public sealed class DashboardEndpointsTests : IDisposable
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
     }
 
-    private static async Task<Guid> ExpenseAsync(HttpClient client, string budgeted, DateOnly on, params (string Value, DateOnly On)[] payments)
+    private static async Task<Guid> ExpenseAsync(HttpClient client, string budgeted, DateOnly on, params (string Value, DateOnly On)[] payments) =>
+        await ExpenseInAsync(client, (await CategoriesAsync(client))[0], budgeted, on, payments);
+
+    /// <summary>The ids of the user's active categories, in display order.</summary>
+    private static async Task<List<Guid>> CategoriesAsync(HttpClient client) =>
+        (await ReadAsync(await client.GetAsync("/api/v1/categories", Ct))).EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToList();
+
+    private static async Task<Guid> ExpenseInAsync(
+        HttpClient client, Guid categoryId, string budgeted, DateOnly on, params (string Value, DateOnly On)[] payments)
     {
-        var categoryId = (await ReadAsync(await client.GetAsync("/api/v1/categories", Ct)))[0].GetProperty("id").GetGuid();
         var created = await client.PostAsJsonAsync("/api/v1/expenses",
             new { name = "Arriendo", categoryId, budgeted, date = on, type = "Fixed" }, Ct);
         Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
@@ -316,6 +323,127 @@ public sealed class DashboardEndpointsTests : IDisposable
         Assert.Equal(12, months.Count);
         Assert.All(months, m => Assert.Equal("0", m.GetProperty("paidExpense").GetString()));
     }
+
+    // --- Task 5: by category and the category filter ---
+
+    /// <summary>
+    /// One month with three categories: rent (paid 500.000 of 800.000), food
+    /// (paid 300.000 in full) and one archived after a 100.000 payment.
+    /// </summary>
+    private async Task<(ApiTestHost.Session Session, DateOnly Month, Guid Rent, Guid Food, Guid Archived)> ThreeCategoriesAsync()
+    {
+        var session = await _host.SignInAsync();
+        var month = FirstOfMonth(-1);
+        var categories = await CategoriesAsync(session.Client);
+        var (rent, food, archived) = (categories[0], categories[1], categories[2]);
+
+        await ReceivedIncomeAsync(session.Client, "2000000", month.AddDays(1));
+        await ExpenseInAsync(session.Client, rent, "800000", month.AddDays(2), ("500000", month.AddDays(3)));
+        await ExpenseInAsync(session.Client, food, "300000", month.AddDays(5), ("300000", month.AddDays(6)));
+        await ExpenseInAsync(session.Client, archived, "100000", month.AddDays(8), ("100000", month.AddDays(9)));
+        var archive = await session.Client.PatchAsJsonAsync($"/api/v1/categories/{archived}", new { isArchived = true }, Ct);
+        Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
+
+        // A category with nothing in this month must not show up.
+        await ExpenseInAsync(session.Client, categories[3], "50000", month.AddMonths(-2), ("50000", month.AddMonths(-2)));
+        return (session, month, rent, food, archived);
+    }
+
+    [Fact]
+    public async Task Each_category_shows_what_it_paid_and_owes_and_the_parts_add_up_to_the_total()
+    {
+        var (session, month, rent, food, archived) = await ThreeCategoriesAsync();
+        using var _ = session;
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}");
+        var items = dashboard.GetProperty("byCategory").GetProperty("items").EnumerateArray().ToList();
+
+        Assert.Equal([rent, food, archived], items.Select(i => i.GetProperty("categoryId").GetGuid()));
+        Assert.Equal(["500000", "300000", "100000"], items.Select(i => i.GetProperty("paidExpense").GetString()));
+        Assert.Equal(["300000", "0", "0"], items.Select(i => i.GetProperty("outstandingObligations").GetString()));
+        Assert.Equal([0.5556m, 0.3333m, 0.1111m], items.Select(i => i.GetProperty("share").GetDecimal()));
+        Assert.Equal([false, false, true], items.Select(i => i.GetProperty("isArchived").GetBoolean()));
+        Assert.All(items, i => Assert.False(string.IsNullOrEmpty(i.GetProperty("name").GetString())));
+
+        // The parts add up to the scope's paid expense (R2.3).
+        Assert.Equal("900000", dashboard.GetProperty("paidExpense").GetString());
+        Assert.Equal(900_000m, items.Sum(i => decimal.Parse(i.GetProperty("paidExpense").GetString()!, CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public async Task The_category_filter_limits_the_expense_figures_and_hides_the_mixed_ones()
+    {
+        var (session, month, rent, _, _) = await ThreeCategoriesAsync();
+        using var _session = session;
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}&categoryId={rent}");
+
+        Assert.Equal(rent, dashboard.GetProperty("scope").GetProperty("categoryId").GetGuid());
+        Assert.Equal("500000", dashboard.GetProperty("paidExpense").GetString());
+        Assert.Equal("300000", dashboard.GetProperty("outstandingObligations").GetString());
+        Assert.Equal("300000", dashboard.GetProperty("reserved").GetString());
+
+        // Income is not an expense figure: it stays whole.
+        Assert.Equal("2000000", dashboard.GetProperty("receivedIncome").GetString());
+
+        // One category against all the income would mislead (R5.3).
+        foreach (var mixed in new[] { "cashOnHand", "freeMoney", "freeMoneyIsNegative", "budgetConsumption" })
+        {
+            Assert.Equal(JsonValueKind.Null, dashboard.GetProperty(mixed).ValueKind);
+        }
+
+        var only = Assert.Single(dashboard.GetProperty("byCategory").GetProperty("items").EnumerateArray());
+        Assert.Equal(rent, only.GetProperty("categoryId").GetGuid());
+        Assert.Equal(1m, only.GetProperty("share").GetDecimal());
+
+        var annual = dashboard.GetProperty("annual");
+        Assert.Equal("500000", annual.GetProperty("paidExpense").GetString());
+        Assert.Equal("2000000", annual.GetProperty("receivedIncome").GetString());
+    }
+
+    [Fact]
+    public async Task The_category_filter_combines_with_every_scope()
+    {
+        var (session, month, _, food, _) = await ThreeCategoriesAsync();
+        using var _session = session;
+        await CreateMonthPeriodAsync(session.Client, month);
+
+        foreach (var scope in new[] { $"?month={MonthText(month)}", $"?year={month.Year}", $"?periodId={await PeriodIdAsync(session.Client, month)}" })
+        {
+            var dashboard = await OkAsync(session.Client, $"{scope}&categoryId={food}");
+            Assert.Equal("300000", dashboard.GetProperty("paidExpense").GetString());
+            Assert.Equal(JsonValueKind.Null, dashboard.GetProperty("cashOnHand").ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_filter_the_mixed_figures_are_there()
+    {
+        var (session, month, _, _, _) = await ThreeCategoriesAsync();
+        using var _session = session;
+
+        var dashboard = await OkAsync(session.Client, $"?month={MonthText(month)}");
+        Assert.Equal(JsonValueKind.Null, dashboard.GetProperty("scope").GetProperty("categoryId").ValueKind);
+        Assert.Equal("1100000", dashboard.GetProperty("cashOnHand").GetString());
+        Assert.Equal("800000", dashboard.GetProperty("freeMoney").GetString());
+        Assert.False(dashboard.GetProperty("freeMoneyIsNegative").GetBoolean());
+        Assert.Equal(0.45m, dashboard.GetProperty("budgetConsumption").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Another_users_category_or_a_made_up_one_is_not_found()
+    {
+        using var ana = await _host.SignInAsync();
+        using var luis = await _host.SignInAsync();
+        var anas = (await CategoriesAsync(ana.Client))[0];
+        var month = MonthText(FirstOfMonth(0));
+
+        Assert.Equal((HttpStatusCode.NotFound, "category.not_found"), await ErrorAsync(luis.Client, $"?month={month}&categoryId={anas}"));
+        Assert.Equal((HttpStatusCode.NotFound, "category.not_found"), await ErrorAsync(luis.Client, $"?month={month}&categoryId={Guid.NewGuid()}"));
+    }
+
+    private static async Task<Guid> PeriodIdAsync(HttpClient client, DateOnly day) =>
+        (await ReadAsync(await client.GetAsync($"{Periods}/current?date={DateText(day)}", Ct))).GetProperty("id").GetGuid();
 
     [Theory]
     [InlineData("?periodId=00000000-0000-0000-0000-000000000001&month=2026-01")]

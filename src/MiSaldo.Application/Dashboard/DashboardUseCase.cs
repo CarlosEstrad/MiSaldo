@@ -1,4 +1,5 @@
 using MiSaldo.Application.Abstractions;
+using MiSaldo.Application.Categories;
 using MiSaldo.Application.Common;
 using MiSaldo.Application.Movements;
 using MiSaldo.Application.Periods;
@@ -20,6 +21,7 @@ public sealed class GetDashboardHandler
     private readonly IIncomeRepository _incomes;
     private readonly IExpenseRepository _expenses;
     private readonly IPeriodRepository _periodRepository;
+    private readonly ICategoryRepository _categories;
     private readonly IUserRepository _users;
     private readonly ICurrentUserAccessor _currentUser;
 
@@ -28,6 +30,7 @@ public sealed class GetDashboardHandler
         IIncomeRepository incomes,
         IExpenseRepository expenses,
         IPeriodRepository periodRepository,
+        ICategoryRepository categories,
         IUserRepository users,
         ICurrentUserAccessor currentUser)
     {
@@ -35,6 +38,7 @@ public sealed class GetDashboardHandler
         _incomes = incomes;
         _expenses = expenses;
         _periodRepository = periodRepository;
+        _categories = categories;
         _users = users;
         _currentUser = currentUser;
     }
@@ -50,6 +54,12 @@ public sealed class GetDashboardHandler
         if (DashboardScope.Validate(query) is { } invalid)
         {
             return Result.Failure<DashboardDto>(invalid);
+        }
+
+        // Another user's category is simply not found (RNF-SEG-05).
+        if (query.CategoryId is { } categoryId && await _categories.GetByIdAsync(categoryId, cancellationToken) is null)
+        {
+            return Result.Failure<DashboardDto>(Error.NotFound(CategoryHandlers.NotFoundCode, "The category was not found."));
         }
 
         var periods = await _periodRepository.ListAsync(cancellationToken);
@@ -72,7 +82,7 @@ public sealed class GetDashboardHandler
             var dto = periodResult.Value;
             var period = periods.Single(p => p.Id == dto.Id);
             resolved = new ResolvedScope(
-                new DashboardScopeDto(DashboardScopeKind.Period, period.StartDate, period.EndDate, period.Id, null, null),
+                new DashboardScopeDto(DashboardScopeKind.Period, period.StartDate, period.EndDate, period.Id, null, null, query.CategoryId),
                 period.Range,
                 PeriodHandlers.OpeningBalance(period, periods),
                 dto);
@@ -86,6 +96,13 @@ public sealed class GetDashboardHandler
         var load = new DateRange(Min(resolved.Range.Start, yearRange.Start), Max(resolved.Range.End, yearRange.End));
         var incomes = await _incomes.ListForRangeAsync(load.Start, load.End, cancellationToken);
         var expenses = await _expenses.ListForRangeAsync(load.Start, load.End, cancellationToken);
+        if (query.CategoryId is { } filter)
+        {
+            // The filter limits the expense figures; income stays whole (design G7).
+            expenses = expenses.Where(e => e.CategoryId == filter).ToList();
+        }
+
+        var filtered = query.CategoryId is not null;
 
         var indicators = FinancialEngine.Compute(new EngineInput
         {
@@ -104,14 +121,48 @@ public sealed class GetDashboardHandler
             MoneyText.Format(indicators.PaidExpense),
             MoneyText.Format(indicators.OutstandingObligations),
             MoneyText.Format(indicators.CarryOver),
-            MoneyText.Format(indicators.CashOnHand),
+            filtered ? null : MoneyText.Format(indicators.CashOnHand),
             MoneyText.Format(indicators.Reserved),
-            MoneyText.Format(indicators.FreeMoney),
-            indicators.FreeMoney.IsNegative,
-            // A ratio, not money: four decimals are enough to show a percentage with two.
-            Math.Round(indicators.BudgetConsumption, 4, MidpointRounding.ToEven),
+            filtered ? null : MoneyText.Format(indicators.FreeMoney),
+            filtered ? null : indicators.FreeMoney.IsNegative,
+            filtered ? null : Ratio(indicators.BudgetConsumption),
+            await ByCategoryAsync(resolved.Range, currency, expenses, indicators.PaidExpense, cancellationToken),
             Annual(year, currency, incomes, expenses)));
     }
+
+    /// <summary>
+    /// One engine run per category over the scope's dates (design G6). A
+    /// category shows up when something was paid or is still owed in the scope.
+    /// </summary>
+    private async Task<CategoryBreakdownDto> ByCategoryAsync(
+        DateRange range, Currency currency, IReadOnlyList<Expense> expenses, Money totalPaid, CancellationToken cancellationToken)
+    {
+        var names = (await _categories.ListAsync(cancellationToken)).ToDictionary(c => c.Id);
+        var items = expenses
+            .GroupBy(e => e.CategoryId)
+            .Select(group =>
+            {
+                var totals = FinancialEngine.Compute(new EngineInput { Range = range, Currency = currency, Expenses = group.ToList() });
+                names.TryGetValue(group.Key, out var category);
+                return (Category: category, Id: group.Key, totals.PaidExpense, totals.OutstandingObligations);
+            })
+            .Where(c => !c.PaidExpense.IsZero || !c.OutstandingObligations.IsZero)
+            .OrderByDescending(c => c.PaidExpense.Amount)
+            .ThenByDescending(c => c.OutstandingObligations.Amount)
+            .ThenBy(c => c.Category?.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(c => new CategoryTotalsDto(
+                c.Id,
+                c.Category?.Name,
+                c.Category?.IsArchived ?? false,
+                MoneyText.Format(c.PaidExpense),
+                MoneyText.Format(c.OutstandingObligations),
+                totalPaid.IsZero ? 0m : Ratio(c.PaidExpense.Amount / totalPaid.Amount)))
+            .ToList();
+        return new CategoryBreakdownDto(items);
+    }
+
+    // A ratio, not money: four decimals are enough to show a percentage with two.
+    private static decimal Ratio(decimal value) => Math.Round(value, 4, MidpointRounding.ToEven);
 
     /// <summary>
     /// The year asked for, the year of the month, or the year the period starts

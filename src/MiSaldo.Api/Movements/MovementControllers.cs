@@ -271,6 +271,7 @@ public sealed class DashboardController : ApiControllerBase
     /// <summary>
     /// The dashboard of one scope: <c>periodId</c>, <c>month</c> (<c>yyyy-MM</c>)
     /// or <c>year</c>; with none, the period containing today. More than one is a 400.
+    /// <c>categoryId</c> limits the expense figures to one category.
     /// </summary>
     [HttpGet]
     [ProducesResponseType<DashboardDto>(StatusCodes.Status200OK)]
@@ -281,9 +282,10 @@ public sealed class DashboardController : ApiControllerBase
         CancellationToken cancellationToken,
         [FromQuery] Guid? periodId = null,
         [FromQuery] string? month = null,
-        [FromQuery] int? year = null)
+        [FromQuery] int? year = null,
+        [FromQuery] Guid? categoryId = null)
     {
-        var result = await handler.HandleAsync(new DashboardQuery(periodId, month, year), cancellationToken);
+        var result = await handler.HandleAsync(new DashboardQuery(periodId, month, year, categoryId), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error!);
     }
 }
