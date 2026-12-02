@@ -43,6 +43,11 @@ notificaciones (RF-CFG-07, F3); las pantallas (spec 08).
   `America/Bogota`, `Europe/Madrid`), que incluye sus reglas de horario de
   verano.
 - **"Hoy" del usuario:** la fecha actual en la zona horaria del usuario.
+- **Zona automática:** la zona que el dispositivo informa al registrarse o al
+  iniciar sesión (en un navegador, la que devuelve
+  `Intl.DateTimeFormat().resolvedOptions().timeZone`).
+- **Zona fijada:** una zona que el usuario eligió a mano y que los inicios de
+  sesión no cambian.
 - **Formato de fecha:** cómo el cliente muestra las fechas (por ejemplo
   `dd/MM/yyyy`). La API siempre usa ISO 8601.
 - **Cambio de correo pendiente:** un correo nuevo solicitado que todavía no se
@@ -61,17 +66,27 @@ que mis periodos cambien de estado a la medianoche correcta.
 
 #### Criterios de aceptación
 
-1. La configuración DEBERÁ incluir la zona horaria del usuario, con
-   `America/Bogota` por defecto, y permitir cambiarla. (RF-CFG-04)
-2. SI la zona no es un identificador IANA válido, el sistema DEBERÁ rechazarla
-   con 400.
-3. El estado de los periodos, la fecha por defecto de un ingreso recibido y las
+1. La zona horaria del usuario DEBERÁ tomarse del dispositivo con que se
+   registra e inicia sesión: el cliente envía su zona IANA en el registro y en
+   cada inicio de sesión, y el sistema la guarda en la configuración. Sin zona
+   informada, DEBERÁ usarse `America/Bogota`. (RF-CFG-04, RNF-DAT-06)
+2. El sistema NO DEBERÁ deducir la zona de la dirección IP ni de otra
+   geolocalización.
+3. SI el dispositivo informa una zona que no es un identificador IANA válido, el
+   inicio de sesión NO DEBERÁ fallar: el sistema DEBERÁ conservar la zona que ya
+   tenía.
+4. El usuario DEBERÁ poder fijar una zona a mano en la configuración; mientras
+   esté fijada, los inicios de sesión NO DEBERÁN cambiarla. El usuario DEBERÁ
+   poder volver al modo automático. (RF-CFG-04)
+5. SI en la configuración se fija una zona que no es un identificador IANA
+   válido, el sistema DEBERÁ rechazarla con 400.
+6. El estado de los periodos, la fecha por defecto de un ingreso recibido y las
    reglas de escritura por periodo DEBERÁN usar el "hoy" del usuario.
    (RNF-DAT-06)
-4. La validación de edad del registro DEBERÁ seguir usando la zona por defecto,
-   porque el usuario aún no tiene configuración.
-5. El cambio de zona horaria NO DEBERÁ modificar las fechas de los periodos ni de
-   los movimientos existentes. (RF-PRD-04)
+7. La validación de edad del registro DEBERÁ seguir usando la zona por defecto,
+   porque la zona que envía un visitante no se ha verificado todavía.
+8. El cambio de zona horaria, automático o manual, NO DEBERÁ modificar las
+   fechas de los periodos ni de los movimientos existentes. (RF-PRD-04)
 
 ### Requisito 2 — Formato de fecha
 
@@ -106,8 +121,9 @@ nadie pueda cambiarlo sin acceso a mi buzón nuevo.
 5. SI el correo nuevo ya pertenece a otra cuenta, la respuesta al usuario DEBERÁ
    ser la misma que si estuviera libre, y el cambio NO DEBERÁ aplicarse al
    confirmar. (RNF-SEG-05)
-6. CUANDO se confirme, el correo nuevo DEBERÁ quedar como verificado y las demás
-   sesiones del usuario DEBERÁN cerrarse.
+6. CUANDO se confirme, el correo nuevo DEBERÁ quedar como verificado y todas las
+   sesiones del usuario DEBERÁN cerrarse; el usuario vuelve a entrar con el
+   correo nuevo. (La confirmación llega sin sesión, desde el enlace.)
 7. Una solicitud nueva DEBERÁ invalidar la anterior que siga pendiente.
 
 ### Requisito 4 — Observaciones en ingresos y gastos
@@ -146,9 +162,12 @@ las fechas y la seguridad del cambio de correo.
 
 1. DEBERÁ existir una prueba de que un periodo cambia de estado según la zona del
    usuario, con dos zonas a ambos lados de la medianoche.
-2. DEBERÁ existir una prueba del cambio de correo completo con Mailpit: solicitud,
+2. DEBERÁ existir una prueba de que la zona informada al iniciar sesión se guarda
+   en modo automático, se ignora con una zona fijada, y no impide el inicio de
+   sesión cuando es inválida.
+3. DEBERÁ existir una prueba del cambio de correo completo con Mailpit: solicitud,
    aviso al correo actual, confirmación y cierre de las otras sesiones.
-3. DEBERÁN existir pruebas de que el cambio no se aplica sin confirmar, con un
+4. DEBERÁN existir pruebas de que el cambio no se aplica sin confirmar, con un
    enlace usado o vencido, ni con un correo ya registrado por otra cuenta.
-4. DEBERÁN existir pruebas de observaciones y tipo de ingreso en la creación, la
+5. DEBERÁN existir pruebas de observaciones y tipo de ingreso en la creación, la
    edición y las consultas.

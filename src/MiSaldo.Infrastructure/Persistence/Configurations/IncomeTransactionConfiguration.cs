@@ -1,3 +1,4 @@
+using MiSaldo.Domain.Common;
 using MiSaldo.Domain.Incomes;
 using MiSaldo.Infrastructure.Persistence.Conversions;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,8 @@ public sealed class IncomeTransactionConfiguration : IEntityTypeConfiguration<In
         builder.Property(i => i.Status).HasConversion<string>().HasMaxLength(16);
         builder.Property(i => i.Date).HasColumnType("date");
         builder.Property(i => i.ReceivedDate).HasColumnType("date");
+        builder.Property(i => i.Type).HasConversion<string>().HasMaxLength(16);
+        builder.Property(i => i.Notes).HasMaxLength(MovementNotes.MaxLength);
 
         builder.MapMoney(i => i.Value, "value");
 

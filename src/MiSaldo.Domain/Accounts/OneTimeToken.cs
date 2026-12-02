@@ -5,6 +5,9 @@ public enum OneTimeTokenPurpose
 {
     EmailVerification,
     PasswordReset,
+
+    /// <summary>Confirms a new email address from its own inbox (RF-PER-03); the token carries the address.</summary>
+    EmailChange,
 }
 
 /// <summary>
@@ -20,7 +23,8 @@ public sealed class OneTimeToken
         OneTimeTokenPurpose purpose,
         string tokenHash,
         DateTimeOffset createdAt,
-        DateTimeOffset expiresAt)
+        DateTimeOffset expiresAt,
+        string? newEmail = null)
     {
         if (string.IsNullOrWhiteSpace(tokenHash))
         {
@@ -32,12 +36,19 @@ public sealed class OneTimeToken
             throw new ArgumentException("The token must expire after it is created.", nameof(expiresAt));
         }
 
+        // Only an email change carries an address, and it always carries one.
+        if ((purpose == OneTimeTokenPurpose.EmailChange) == string.IsNullOrWhiteSpace(newEmail))
+        {
+            throw new ArgumentException("Only an email change token carries the new email, and it must.", nameof(newEmail));
+        }
+
         Id = id;
         UserId = userId;
         Purpose = purpose;
         TokenHash = tokenHash;
         CreatedAt = createdAt;
         ExpiresAt = expiresAt;
+        NewEmail = newEmail;
     }
 
     public Guid Id { get; }
@@ -53,6 +64,9 @@ public sealed class OneTimeToken
     public DateTimeOffset ExpiresAt { get; }
 
     public DateTimeOffset? ConsumedAt { get; private set; }
+
+    /// <summary>The address an <see cref="OneTimeTokenPurpose.EmailChange"/> token confirms; null otherwise.</summary>
+    public string? NewEmail { get; }
 
     /// <summary>True while the token has not been used and has not expired.</summary>
     public bool IsUsable(DateTimeOffset now) => ConsumedAt is null && now < ExpiresAt;

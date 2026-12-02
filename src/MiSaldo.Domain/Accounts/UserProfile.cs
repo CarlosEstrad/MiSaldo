@@ -47,6 +47,20 @@ public sealed class UserProfile
 
     public string? Gender { get; private set; }
 
+    /// <summary>
+    /// Replaces the email once the new address has been confirmed from its own
+    /// inbox (RF-PER-03); the confirmation is checked above this layer.
+    /// </summary>
+    public void ChangeEmail(string newEmail)
+    {
+        if (string.IsNullOrWhiteSpace(newEmail))
+        {
+            throw new ArgumentException("Email is required.", nameof(newEmail));
+        }
+
+        Email = newEmail;
+    }
+
     /// <summary>Updates editable profile fields. Email changes require external verification (RF-PER-03), handled above this layer.</summary>
     public void Update(string fullName, string country, string? gender)
     {

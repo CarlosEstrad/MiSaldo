@@ -80,6 +80,9 @@ public sealed class OneTimeTokenConfiguration : IEntityTypeConfiguration<OneTime
         builder.Property(t => t.ExpiresAt).HasColumnType("timestamptz");
         builder.Property(t => t.ConsumedAt).HasColumnType("timestamptz");
 
+        // The address an email change token confirms (RF-PER-03); same limit as the profile email.
+        builder.Property(t => t.NewEmail).HasMaxLength(320);
+
         builder.Property<uint>("xmin").IsRowVersion();
 
         builder.HasOne<User>()

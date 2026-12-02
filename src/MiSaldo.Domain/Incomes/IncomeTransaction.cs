@@ -25,12 +25,16 @@ public sealed class IncomeTransaction
         DateOnly date,
         string source,
         IncomeStatus status,
-        DateOnly? receivedDate = null)
+        DateOnly? receivedDate = null,
+        IncomeType type = IncomeType.Other,
+        string? notes = null)
     {
         if (!value.IsPositive)
         {
             throw new NonPositiveAmountException("Income value", value.Amount);
         }
+
+        CheckType(type);
 
         if (status == IncomeStatus.Received && receivedDate is null)
         {
@@ -51,6 +55,8 @@ public sealed class IncomeTransaction
         Source = source;
         Status = status;
         ReceivedDate = receivedDate;
+        Type = type;
+        Notes = MovementNotes.Normalize(notes);
     }
 
     public Guid Id { get; }
@@ -70,6 +76,28 @@ public sealed class IncomeTransaction
     public DateOnly? ReceivedDate { get; private set; }
 
     public bool IsReceived => Status == IncomeStatus.Received;
+
+    /// <summary>What kind of income it is (RF-ING-01).</summary>
+    public IncomeType Type { get; private set; }
+
+    /// <summary>Optional notes (RF-ING-01), at most <see cref="MovementNotes.MaxLength"/> characters.</summary>
+    public string? Notes { get; private set; }
+
+    /// <summary>Changes the type and the notes (RF-ING-01, RF-ING-05).</summary>
+    public void UpdateDetails(IncomeType type, string? notes)
+    {
+        CheckType(type);
+        Type = type;
+        Notes = MovementNotes.Normalize(notes);
+    }
+
+    private static void CheckType(IncomeType type)
+    {
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown income type.");
+        }
+    }
 
     /// <summary>
     /// Edits the income (RF-ING-05). Whether it was received, and when, is

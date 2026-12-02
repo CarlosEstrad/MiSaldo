@@ -1,3 +1,4 @@
+using MiSaldo.Domain.Common;
 using MiSaldo.Domain.Expenses;
 using MiSaldo.Infrastructure.Persistence.Conversions;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ public sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.Property(e => e.CategoryId).IsRequired();
         builder.Property(e => e.Type).HasConversion<string>().HasMaxLength(16);
         builder.Property(e => e.Date).HasColumnType("date");
+        builder.Property(e => e.Notes).HasMaxLength(MovementNotes.MaxLength);
 
         builder.MapMoney(e => e.Budgeted, "budgeted");
 

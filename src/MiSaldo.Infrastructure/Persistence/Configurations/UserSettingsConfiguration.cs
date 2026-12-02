@@ -30,6 +30,9 @@ public sealed class UserSettingsConfiguration : IEntityTypeConfiguration<UserSet
         builder.Property(s => s.Theme).HasConversion<string>().HasMaxLength(16);
         builder.Property(s => s.DefaultPeriodType).HasConversion<string>().HasMaxLength(16);
         builder.Property(s => s.CarryOverEnabled);
+        builder.Property(s => s.TimeZone).HasMaxLength(UserSettings.MaxTimeZoneLength).IsRequired();
+        builder.Property(s => s.TimeZoneMode).HasConversion<string>().HasMaxLength(16);
+        builder.Property(s => s.DateFormat).HasConversion<string>().HasMaxLength(16);
 
         // PeriodSettings is a small value object; store its parts as columns.
         builder.ComplexProperty(s => s.PeriodSettings, ps =>

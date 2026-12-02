@@ -26,7 +26,8 @@ public sealed class Expense
         Guid categoryId,
         Money budgeted,
         DateOnly date,
-        ExpenseType type)
+        ExpenseType type,
+        string? notes = null)
     {
         if (!budgeted.IsPositive)
         {
@@ -39,8 +40,8 @@ public sealed class Expense
         Budgeted = budgeted;
         Date = date;
         Type = type;
+        Notes = MovementNotes.Normalize(notes);
     }
-
     public Guid Id { get; }
 
     public string Name { get; private set; }
@@ -53,6 +54,12 @@ public sealed class Expense
     public DateOnly Date { get; private set; }
 
     public ExpenseType Type { get; private set; }
+
+    /// <summary>Optional notes (RF-GAS-01), at most <see cref="MovementNotes.MaxLength"/> characters.</summary>
+    public string? Notes { get; private set; }
+
+    /// <summary>Changes the notes (RF-GAS-01, RF-GAS-06).</summary>
+    public void UpdateNotes(string? notes) => Notes = MovementNotes.Normalize(notes);
 
     public IReadOnlyList<ExpensePayment> Payments => _payments;
 

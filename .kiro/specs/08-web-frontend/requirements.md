@@ -89,7 +89,10 @@ sin pasos confusos.
    reenvío si el enlace venció. (RF-AUT-03)
 4. DEBERÁN existir el login, la recuperación de contraseña (`forgot-password` y
    `reset-password`) y el cierre de sesión. (RF-AUT-04 a RF-AUT-06)
-5. Un usuario con correo sin verificar DEBERÁ ver una pantalla que lo explique y
+5. El registro y el inicio de sesión DEBERÁN enviar la zona horaria IANA del
+   navegador, para que el "hoy" del usuario siga al dispositivo con que entra.
+   (RF-CFG-04, spec 07)
+6. Un usuario con correo sin verificar DEBERÁ ver una pantalla que lo explique y
    le permita reenviar el correo, en lugar de errores 403. (RF-AUT-03)
 
 ### Requisito 3 — Sesión segura en el navegador
