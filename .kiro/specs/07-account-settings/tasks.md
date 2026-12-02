@@ -61,7 +61,7 @@ pruebas pasan. Las tareas marcadas con 🐳 necesitan **Docker corriendo**
     🐳 llegan a Mailpit.
   - _Requisitos: R3.3_
 
-- [ ] 5. 🐳 Solicitar y confirmar el cambio de correo
+- [x] 5. 🐳 Solicitar y confirmar el cambio de correo
   - `POST /auth/email-change` (sesión, contraseña actual) y
     `POST /auth/email-change/confirm` (pública), según H7 a H12.
   - Pruebas con Mailpit: flujo completo con aviso, confirmación, login con el

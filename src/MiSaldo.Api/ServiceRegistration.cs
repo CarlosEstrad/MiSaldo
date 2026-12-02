@@ -125,6 +125,8 @@ public static class ServiceRegistration
         services.AddScoped<RegisterUserHandler>();
         services.AddScoped<VerifyEmailHandler>();
         services.AddScoped<ResendVerificationHandler>();
+        services.AddScoped<RequestEmailChangeHandler>();
+        services.AddScoped<ConfirmEmailChangeHandler>();
         services.AddScoped<LoginHandler>();
         services.AddScoped<RefreshSessionHandler>();
         services.AddScoped<LogoutHandler>();

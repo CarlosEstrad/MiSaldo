@@ -95,7 +95,7 @@ public static class RegistrationValidator
     // A deliberately simple check: one '@', something on both sides, a dot in
     // the domain and no whitespace. Proof that the address works comes from the
     // verification step, not from parsing it.
-    private static bool IsPlausibleEmail(string? email)
+    public static bool IsPlausibleEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
         {
