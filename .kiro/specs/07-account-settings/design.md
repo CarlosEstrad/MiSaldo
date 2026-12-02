@@ -33,10 +33,13 @@ src/
 │   │   └── OneTimeToken.cs              # propósito EmailChange y NewEmail
 │   ├── Incomes/IncomeTransaction.cs     # Type, Notes
 │   ├── Incomes/IncomeType.cs            # nuevo
+│   ├── Common/MovementNotes.cs          # nuevo: recorta, vacío = null, máx. 500
 │   └── Expenses/Expense.cs              # Notes
 ├── MiSaldo.Application/
 │   ├── Abstractions/IAccountNotifier.cs # dos correos nuevos
 │   ├── Common/UserCalendar.cs           # "hoy" del usuario, por petición
+│   ├── Common/TimeZones.cs              # validar y resolver zonas IANA, comprobación al arrancar
+│   ├── Common/EmailMask.cs              # a***@dominio para el aviso
 │   ├── Accounts/ChangeEmail.cs          # solicitar y confirmar
 │   ├── Accounts/Login.cs, RegisterUser.cs   # zona del dispositivo
 │   ├── Settings/SettingsUseCases.cs     # zona y formato
@@ -45,28 +48,29 @@ src/
 │   ├── Email/Templates/                 # confirm-email-change, email-change-notice (es/en)
 │   └── Persistence/Migrations/*_AccountSettingsAndNotes.cs
 └── MiSaldo.Api/
-    └── Auth/AuthController.cs           # email-change y email-change/confirm
+    ├── Auth/AuthController.cs           # timeZone en register y login
+    └── Auth/EmailChangeController.cs    # nuevo: email-change y email-change/confirm
 ```
 
 ## Architecture
 
 | # | Decisión | Motivo |
 |---|---|---|
-| H1 | La zona se guarda como identificador IANA y se resuelve con `TimeZoneInfo.FindSystemTimeZoneById`. La API comprueba al arrancar que la base de zonas del sistema resuelva `America/Bogota`; si no, no arranca. | .NET resuelve nombres IANA en Linux con `tzdata` y en Windows con ICU. NodaTime evitaría depender del sistema, pero agrega una biblioteca y cambiaría `IClock`; la comprobación al arrancar convierte la dependencia en un fallo visible al desplegar. |
+| H1 | La zona se guarda como identificador IANA y se resuelve con `TimeZoneInfo.FindSystemTimeZoneById`. `TimeZones.EnsureAvailable()` (llamado en `ServiceRegistration`) comprueba al arrancar que la base de zonas del sistema resuelva `America/Bogota`; si no, la API no arranca. `TimeZones.Resolve` normaliza y valida, y `TimeZones.Find` devuelve la zona o null. | .NET resuelve nombres IANA en Linux con `tzdata` y en Windows con ICU. NodaTime evitaría depender del sistema, pero agrega una biblioteca y cambiaría `IClock`; la comprobación al arrancar convierte la dependencia en un fallo visible al desplegar. |
 | H1b | **La zona sigue al dispositivo.** El registro y el login aceptan `timeZone` opcional (la zona IANA del dispositivo). En modo `Automatic` (por defecto) el sistema la guarda; en modo `Manual` la ignora. Una zona inválida o ausente no hace fallar el login: se conserva la que había. Nunca se deduce de la IP. | Decisión del usuario: el "hoy" sigue al lugar desde donde entra. El dispositivo conoce su zona con exactitud; la geolocalización por IP falla con VPN o datos móviles y suma un dato personal (Ley 1581). |
 | H1c | La zona es **por usuario**, no por sesión: el último inicio de sesión manda. Dos dispositivos en zonas distintas comparten el "hoy" del último que entró. | Un solo "hoy" a la vez para periodos y reglas de escritura, y la preferencia vive en el servidor (RF-CFG-02). |
-| H2 | `UserCalendar` (scoped) carga una vez por petición la zona del usuario y expone `TodayAsync()`. Lo usan `PeriodHandlers` y `PeriodWriteRules` (y por ellos el dashboard y los movimientos). Sin usuario o sin zona válida, usa la zona por defecto. | R1.3 en un solo lugar; sin consultas repetidas. |
+| H2 | `UserCalendar` (scoped) carga una vez por petición la zona del usuario y expone `TodayAsync()`; `TodayFor(settings)` sirve cuando la configuración ya está cargada. Lo usan `PeriodHandlers` y `PeriodWriteRules` (y por ellos el dashboard y los movimientos). Sin usuario o sin zona válida, usa la zona por defecto. | R1.3 en un solo lugar; sin consultas repetidas. |
 | H3 | La validación de edad del registro sigue con la zona fija de Colombia de `RegistrationOptions`. | R1.4: el visitante aún no tiene configuración. |
 | H4 | `DateFormatPreference` es un enum cerrado: `DayMonthYear` (por defecto), `MonthDayYear`, `YearMonthDay`. La API sigue en ISO 8601. | R2: el formato es solo de presentación. |
 | H5 | `PUT /settings` acepta `timeZoneMode`, `timeZone` y `dateFormat` **opcionales**: si faltan, se conservan los actuales. `Manual` exige `timeZone`; volver a `Automatic` conserva la zona hasta el siguiente login. | Los clientes actuales no se rompen; RF-CFG-04 permite fijar la zona a mano. |
 | H6 | El correo nuevo se guarda en una columna nueva `NewEmail` del token de un solo uso, con el propósito nuevo `EmailChange`. | Es el mismo ciclo de vida (hash, vencimiento, consumo) que la verificación; una tabla aparte duplicaría esa lógica. |
-| H7 | Solicitud: `POST /api/v1/auth/email-change` con sesión, cuerpo `{ newEmail, currentPassword }`. Con contraseña incorrecta responde el 401 genérico del login y cuenta el intento (puede bloquear la cuenta). | R3.1, R3.2. Bajo `/auth/*` hereda el límite estricto de solicitudes. |
+| H7 | Solicitud: `POST /api/v1/auth/email-change` con sesión, cuerpo `{ newEmail, currentPassword }`. Con contraseña incorrecta responde el 401 genérico del login y cuenta el intento (puede bloquear la cuenta). | R3.1, R3.2. Bajo `/auth/*` hereda el límite estricto de solicitudes. Va en un controlador propio, `EmailChangeController`, porque `AuthController` es `[AllowAnonymous]` a nivel de clase. |
 | H8 | Con la solicitud válida: se consumen los cambios pendientes anteriores (R3.7), se avisa al correo actual (R3.3), y **solo si el correo nuevo está libre** se crea el token y se envía el enlace. La respuesta es siempre 202. | R3.5: el que pide no sabe si el correo está tomado, y el dueño de ese otro correo no recibe un enlace que no serviría. |
 | H9 | Confirmación: `POST /api/v1/auth/email-change/confirm` **anónima**, cuerpo `{ token }`. Cambia el correo del perfil, lo marca verificado y revoca **todas** las sesiones; el usuario vuelve a entrar con el correo nuevo. | El enlace puede abrirse en otro dispositivo; el token prueba que se controla el buzón nuevo. Cerrar todas las sesiones es más simple y más seguro que conservar una. |
 | H10 | Si al confirmar el correo ya pertenece a otra cuenta (se registró en el intermedio), el token se consume y la respuesta es el mismo 400 de enlace inválido. | R3.5, sin revelar la otra cuenta. |
 | H11 | El aviso al correo actual muestra el correo nuevo enmascarado (`a***@gmail.com`) y recomienda cambiar la contraseña si no fue el usuario. | El dueño reconoce la acción sin que el correo exponga la dirección completa. |
 | H12 | El enlace vence en 24 horas, como la verificación (`AuthenticationOptions.EmailChangeTokenLifetime`). | Consistencia; configurable. |
-| H13 | `notes` opcional (≤ 500 caracteres) en ingresos y gastos; `type` en ingresos, opcional en la petición con `Other` por defecto. Los ingresos existentes quedan en `Other`. | R4, R5.2; los clientes actuales no se rompen. |
+| H13 | `notes` opcional (≤ 500 caracteres) en ingresos y gastos; `type` en ingresos, opcional en la petición con `Other` por defecto. Los ingresos existentes quedan en `Other`. Al editar (`PUT`), un `type` o unas `notes` omitidos conservan su valor, y unas `notes` vacías las borran: la misma regla de `/settings`. | R4, R5.2; los clientes actuales no se rompen. |
 | H14 | Los `record` de petición y comando de ingresos y gastos se redactan en `ToString()`. | R4.3: MVC registra los argumentos de las acciones a nivel Trace. |
 
 ## Components and Interfaces
@@ -107,7 +111,9 @@ public enum IncomeType { Salary, Fees, OwnBusiness, Investment, Gift, Other }
 public enum OneTimeTokenPurpose { EmailVerification, PasswordReset, EmailChange }
 
 // Application
-public sealed class UserCalendar { Task<DateOnly> TodayAsync(CancellationToken); }
+public sealed class UserCalendar { Task<DateOnly> TodayAsync(CancellationToken); DateOnly TodayFor(UserSettings?); }
+public static class TimeZones { string? Resolve(string?); TimeZoneInfo? Find(string?); void EnsureAvailable(); }
+public static class EmailMask { string Mask(string email); }
 public sealed record AccountNoticeMessage(Guid UserId, string Email, string Language, string MaskedNewEmail);
 
 // IAccountNotifier (nuevos)
@@ -138,7 +144,8 @@ El índice único de correo del perfil (sin distinguir mayúsculas) sigue siendo
 |---|---|
 | Zona fijada en `/settings` que no es IANA válida, o `Manual` sin zona | 400 `settings.invalid_time_zone` |
 | Zona inválida informada en el login o el registro | Se ignora; el login o el registro siguen normalmente |
-| Formato de fecha o tipo de ingreso desconocido | 400 (lectura del enum) |
+| Formato de fecha, modo de zona o tipo de ingreso con un nombre desconocido | 400 al leer el JSON |
+| Ese mismo campo con un número fuera del enum | 400 `settings.invalid_option` / `income.invalid_type` |
 | `notes` con más de 500 caracteres | 400 `income.invalid_notes` / `expense.invalid_notes` |
 | Cambio de correo con contraseña incorrecta | 401 `auth.invalid_credentials` y cuenta el intento |
 | Correo nuevo mal formado o igual al actual | 400 `email_change.invalid_email` |
@@ -186,9 +193,9 @@ El índice único de correo del perfil (sin distinguir mayúsculas) sigue siendo
 
 | Requisito | Componentes principales |
 |---|---|
-| R1 Zona horaria | `UserSettings.TimeZone` y `TimeZoneMode`, zona en el registro y el login, `UserCalendar`, comprobación al arrancar |
+| R1 Zona horaria | `UserSettings.TimeZone` y `TimeZoneMode`, zona en el registro y el login, `TimeZones`, `UserCalendar`, comprobación al arrancar |
 | R2 Formato de fecha | `DateFormatPreference`, `/settings` |
-| R3 Cambio de correo | `ChangeEmail.cs`, `OneTimeToken.NewEmail`, plantillas, endpoints `/auth/email-change*` |
-| R4 Observaciones | `Notes` en ingresos y gastos, redacción de los `record` |
+| R3 Cambio de correo | `ChangeEmail.cs`, `OneTimeToken.NewEmail`, plantillas, `EmailMask`, `EmailChangeController` |
+| R4 Observaciones | `MovementNotes`, `Notes` en ingresos y gastos, redacción de los `record` |
 | R5 Tipo de ingreso | `IncomeType`, migración con `Other` |
 | R6 Pruebas | pruebas de dominio, calendario y API con Mailpit |

@@ -77,7 +77,7 @@ pruebas pasan. Las tareas marcadas con 🐳 necesitan **Docker corriendo**
     desconocido dan 400; las notas no aparecen en los logs.
   - _Requisitos: R4.1–R4.3, R5.1, R5.3, R6.5_
 
-- [ ] 7. Cierre
+- [x] 7. Cierre
   - Suite completa en verde, sin cambios pendientes del modelo y con la
     cobertura mínima.
   - README: zona horaria, formato de fecha, cambio de correo y los campos

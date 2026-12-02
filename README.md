@@ -433,7 +433,8 @@ Todas bajo `/api/v1`:
 | Ruta | Acceso |
 |---|---|
 | `/auth/register`, `/auth/verify-email`, `/auth/resend-verification`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password` | Pública, con límite estricto de solicitudes |
-| `/profile`, `/settings` | Token válido |
+| `/profile`, `/settings`, `/auth/email-change` | Token válido |
+| `/auth/email-change/confirm` | Pública (el enlace del correo prueba el buzón) |
 | `/categories`, `/periods`, `/incomes`, `/expenses` (con `/expenses/{id}/payments` e `Idempotency-Key`), `/dashboard` | Token válido y correo verificado |
 
 Sesión desde el navegador:
@@ -450,6 +451,52 @@ Sesión desde el navegador:
 
 Los errores siguen el formato Problem Details con un `code` estable y el
 `correlationId` de la petición.
+
+### Zona horaria, formato de fecha y cambio de correo
+
+Zona horaria (`/settings`):
+
+- El cliente envía `timeZone` (la zona IANA del dispositivo, por ejemplo
+  `America/Bogota`) al registrarse y al iniciar sesión.
+- Con `timeZoneMode` en `Automatic` (por defecto) el sistema guarda esa zona.
+  Con `Manual` el usuario la fija y el login no la cambia.
+- La zona es por usuario: si entra desde dos zonas, manda el último inicio de
+  sesión. Nunca se deduce de la IP.
+- Una zona inválida en el login se ignora y no impide entrar. En `/settings`
+  responde 400 `settings.invalid_time_zone`.
+- El "hoy" del usuario (estado de los periodos, reglas de escritura, dashboard
+  sin parámetros) usa su zona. Cambiarla no mueve ninguna fecha guardada.
+- La API necesita la base de zonas del sistema (`tzdata` en Linux). Si no
+  resuelve `America/Bogota`, no arranca. Algunas imágenes de contenedor
+  mínimas no la traen y hay que instalarla.
+
+Formato de fecha: `dateFormat` acepta `DayMonthYear` (por defecto),
+`MonthDayYear` o `YearMonthDay`. Es solo de presentación: la API siempre
+envía y recibe fechas ISO 8601.
+
+En `PUT /settings`, `timeZoneMode`, `timeZone` y `dateFormat` son opcionales:
+si se omiten, se conservan.
+
+Cambio de correo:
+
+1. `POST /auth/email-change` con sesión y `{ newEmail, currentPassword }`.
+   Responde siempre 202, esté o no libre el correo nuevo. La contraseña
+   incorrecta da el 401 genérico y cuenta como intento fallido. Un correo
+   nuevo mal formado o igual al actual da 400 `email_change.invalid_email`.
+2. El correo actual recibe un aviso con el nuevo enmascarado (`a***@gmail.com`).
+   El nuevo recibe un enlace que vence en 24 horas, solo si está libre.
+3. `POST /auth/email-change/confirm` con `{ token }` cambia el correo y cierra
+   todas las sesiones (204). Un enlace usado, vencido, reemplazado o con el
+   correo ya tomado responde 400 `email_change.invalid_token`.
+
+Movimientos:
+
+- Ingresos y gastos aceptan `notes` opcionales (hasta 500 caracteres). Las
+  notas no se escriben en los logs.
+- Los ingresos tienen `type`: `Salary`, `Fees`, `OwnBusiness`, `Investment`,
+  `Gift` u `Other` (por defecto). Los ingresos anteriores quedaron en `Other`.
+- Al editar, un `type` o unas `notes` omitidos conservan su valor, y unas
+  `notes` vacías las borran.
 
 ### Dashboard
 
@@ -501,6 +548,7 @@ Detalles a tener en cuenta:
 - [ ] Historial, auditoría consultable y privacidad (exportar y eliminar cuenta)
 - [x] Envío de correos (verificación y recuperación) y sesión web por cookie
 - [x] Integración continua (GitHub Actions) con cobertura, dependencias vulnerables y secretos
+- [x] Ajustes de cuenta: zona horaria del dispositivo, formato de fecha, cambio de correo, notas y tipo de ingreso (API)
 - [ ] Ahorro, objetivos y créditos en la API (F2)
 - [ ] Reportes (PDF, Excel, CSV)
 - [ ] Idiomas adicionales (inglés, chino, hindi, árabe con RTL)
