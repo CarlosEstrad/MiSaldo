@@ -13,7 +13,8 @@ public sealed record RegisterRequest(
     string? Gender,
     bool AcceptsPrivacyPolicy,
     bool AcceptsTerms,
-    string? Language = null)
+    string? Language = null,
+    string? TimeZone = null)
 {
     public override string ToString() => Redaction.Of(nameof(RegisterRequest));
 }
@@ -34,7 +35,12 @@ public sealed record ResendVerificationRequest([Required] string Email)
 }
 
 /// <summary>Body of <c>POST /auth/login</c>.</summary>
-public sealed record LoginRequest([Required] string Email, [Required] string Password)
+/// <summary>
+/// Body of <c>POST /auth/login</c>. <c>timeZone</c> is the IANA zone of the
+/// device (in a browser, <c>Intl.DateTimeFormat().resolvedOptions().timeZone</c>);
+/// it becomes the user's zone unless they fixed one by hand.
+/// </summary>
+public sealed record LoginRequest([Required] string Email, [Required] string Password, string? TimeZone = null)
 {
     public override string ToString() => Redaction.Of(nameof(LoginRequest));
 }

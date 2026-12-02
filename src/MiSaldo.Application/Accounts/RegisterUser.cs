@@ -17,7 +17,8 @@ public sealed record RegisterUserCommand(
     string? Gender,
     bool AcceptsPrivacyPolicy,
     bool AcceptsTerms,
-    string? Language = null)
+    string? Language = null,
+    string? TimeZone = null)
 {
     public override string ToString() => Redaction.Of(nameof(RegisterUserCommand));
 }
@@ -237,7 +238,9 @@ public sealed class RegisterUserHandler
                     language,
                     ThemePreference.System,
                     PeriodType.Monthly,
-                    new PeriodSettings()));
+                    new PeriodSettings(),
+                    // The device's zone when it is a known one; otherwise the default (spec 07, R1.1).
+                    timeZone: TimeZones.Resolve(command.TimeZone)));
                 _users.Add(new ConsentRecord(
                     Guid.NewGuid(), userId, _options.PrivacyPolicyVersion, _options.TermsVersion, now));
 

@@ -10,7 +10,11 @@ namespace MiSaldo.Api.Account;
 /// <summary>Body of <c>PUT /profile</c>. Email and birth date cannot be changed here (RF-PER-02).</summary>
 public sealed record UpdateProfileRequest([Required] string FullName, [Required] string Country, string? Gender);
 
-/// <summary>Body of <c>PUT /settings</c>: the full set of preferences.</summary>
+/// <summary>
+/// Body of <c>PUT /settings</c>: the full set of preferences. <c>timeZoneMode</c>,
+/// <c>timeZone</c> and <c>dateFormat</c> are optional and keep their values when
+/// left out; <c>timeZone</c> goes only with <c>timeZoneMode: "Manual"</c>.
+/// </summary>
 public sealed record UpdateSettingsRequest(
     [Required] string PrimaryCurrency,
     [Required] string Language,
@@ -19,7 +23,10 @@ public sealed record UpdateSettingsRequest(
     [Required] bool? CarryOverEnabled,
     [Required] DayOfWeek? WeekStart,
     [Required] int? BiweeklySecondCycleStartDay,
-    [Required] int? MonthlyStartDay);
+    [Required] int? MonthlyStartDay,
+    TimeZoneMode? TimeZoneMode = null,
+    string? TimeZone = null,
+    DateFormatPreference? DateFormat = null);
 
 /// <summary>The signed-in user's profile. Needs a session, not a verified email.</summary>
 [Route($"{ApiRoutes.V1}/profile")]
@@ -73,7 +80,10 @@ public sealed class SettingsController : ApiControllerBase
                 request.CarryOverEnabled!.Value,
                 request.WeekStart!.Value,
                 request.BiweeklySecondCycleStartDay!.Value,
-                request.MonthlyStartDay!.Value),
+                request.MonthlyStartDay!.Value,
+                request.TimeZoneMode,
+                request.TimeZone,
+                request.DateFormat),
             cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error!);
     }

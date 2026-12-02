@@ -32,7 +32,7 @@ pruebas pasan. Las tareas marcadas con 🐳 necesitan **Docker corriendo**
     existentes en `Other` y la configuración en `America/Bogota`.
   - _Requisitos: R1.1, R1.4, R2.1, R3.4, R4.1, R5.1, R5.2_
 
-- [ ] 2. 🐳 Zona horaria del dispositivo y formato en la configuración
+- [x] 2. 🐳 Zona horaria del dispositivo y formato en la configuración
   - `timeZone` opcional en el registro y el login: en modo `Automatic` se
     guarda; en `Manual` se ignora; una zona inválida no hace fallar la petición.
   - `timeZoneMode`, `timeZone` y `dateFormat` en `GET` y `PUT /settings`,

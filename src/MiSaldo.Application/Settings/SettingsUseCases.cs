@@ -14,9 +14,17 @@ public sealed record SettingsDto(
     bool CarryOverEnabled,
     DayOfWeek WeekStart,
     int BiweeklySecondCycleStartDay,
-    int MonthlyStartDay);
+    int MonthlyStartDay,
+    TimeZoneMode TimeZoneMode,
+    string TimeZone,
+    DateFormatPreference DateFormat);
 
-/// <summary>Replaces every preference at once (RF-CFG-01 to RF-CFG-06, RF-PER-04).</summary>
+/// <summary>
+/// Replaces the preferences (RF-CFG-01 to RF-CFG-06, RF-PER-04). The time zone
+/// and the date format are optional: left out, they keep their values. A time
+/// zone can only be sent to fix it by hand (<see cref="Domain.Accounts.TimeZoneMode.Manual"/>);
+/// in automatic mode it follows the device the user signs in with.
+/// </summary>
 public sealed record UpdateSettingsCommand(
     string PrimaryCurrency,
     string Language,
@@ -25,7 +33,10 @@ public sealed record UpdateSettingsCommand(
     bool CarryOverEnabled,
     DayOfWeek WeekStart,
     int BiweeklySecondCycleStartDay,
-    int MonthlyStartDay);
+    int MonthlyStartDay,
+    TimeZoneMode? TimeZoneMode = null,
+    string? TimeZone = null,
+    DateFormatPreference? DateFormat = null);
 
 /// <summary>What the settings accept: the F1 languages and currencies (RF-CFG-03, RN-M07).</summary>
 public static class SupportedSettings
@@ -72,7 +83,10 @@ public sealed class GetSettingsHandler
         settings.CarryOverEnabled,
         settings.PeriodSettings.WeekStart,
         settings.PeriodSettings.BiweeklySecondCycleStartDay,
-        settings.PeriodSettings.MonthlyStartDay);
+        settings.PeriodSettings.MonthlyStartDay,
+        settings.TimeZoneMode,
+        settings.TimeZone,
+        settings.DateFormat);
 }
 
 /// <summary>
@@ -130,7 +144,9 @@ public sealed class UpdateSettingsHandler
                 $"The currency must be one of: {string.Join(", ", SupportedSettings.Currencies.Select(c => c.Code))}."));
         }
 
-        if (!Enum.IsDefined(command.Theme) || !Enum.IsDefined(command.DefaultPeriodType) || !Enum.IsDefined(command.WeekStart))
+        if (!Enum.IsDefined(command.Theme) || !Enum.IsDefined(command.DefaultPeriodType) || !Enum.IsDefined(command.WeekStart)
+            || (command.TimeZoneMode is { } mode && !Enum.IsDefined(mode))
+            || (command.DateFormat is { } format && !Enum.IsDefined(format)))
         {
             return Result.Failure<SettingsDto>(Error.Validation(InvalidOptionCode, "One of the options is not valid."));
         }
@@ -149,7 +165,13 @@ public sealed class UpdateSettingsHandler
             return Result.Failure<SettingsDto>(Error.NotFound(GetSettingsHandler.NotFoundCode, "The settings were not found."));
         }
 
-        if (currency != settings.PrimaryCurrency)
+        // Checked before anything changes, so a bad zone leaves the settings as they were.
+        var zoneChange = TimeZoneChange(command, settings);
+        if (zoneChange.Error is { } zoneError)
+        {
+            return Result.Failure<SettingsDto>(zoneError);
+        }
+if (currency != settings.PrimaryCurrency)
         {
             var hasMovements = await _incomes.HasAnyAsync(cancellationToken)
                 || await _expenses.HasAnyAsync(cancellationToken);
@@ -162,6 +184,21 @@ public sealed class UpdateSettingsHandler
             settings.ChangePrimaryCurrency(currency, hasMovements: false);
         }
 
+        switch (zoneChange)
+        {
+            case { FixedZone: { } zone }:
+                settings.FixTimeZone(zone);
+                break;
+            case { FollowDevice: true }:
+                settings.FollowDeviceTimeZone();
+                break;
+        }
+
+        if (command.DateFormat is { } dateFormat)
+        {
+            settings.UpdateDateFormat(dateFormat);
+        }
+
         settings.UpdatePreferences(language, command.Theme, command.CarryOverEnabled);
         settings.UpdatePeriodConfiguration(
             command.DefaultPeriodType,
@@ -169,5 +206,37 @@ public sealed class UpdateSettingsHandler
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success(GetSettingsHandler.ToDto(settings));
+    }
+
+    private sealed record ZoneChange(string? FixedZone = null, bool FollowDevice = false, Error? Error = null);
+
+    /// <summary>
+    /// What the request does to the time zone (design H5). The mode left out
+    /// keeps the current one. Manual needs a known zone, unless it is already
+    /// manual and keeps its zone; automatic takes no zone, because the device
+    /// decides it at the next sign-in.
+    /// </summary>
+    private static ZoneChange TimeZoneChange(UpdateSettingsCommand command, UserSettings settings)
+    {
+        var mode = command.TimeZoneMode ?? settings.TimeZoneMode;
+        if (mode == TimeZoneMode.Automatic)
+        {
+            return command.TimeZone is not null
+                ? new ZoneChange(Error: Error.Validation(
+                    TimeZones.InvalidCode, "Send a time zone only to fix it by hand (timeZoneMode Manual)."))
+                : new ZoneChange(FollowDevice: command.TimeZoneMode is not null);
+        }
+
+        if (command.TimeZone is null)
+        {
+            return settings.TimeZoneMode == TimeZoneMode.Manual
+                ? new ZoneChange()
+                : new ZoneChange(Error: Error.Validation(TimeZones.InvalidCode, "Fixing the time zone by hand needs a time zone."));
+        }
+
+        return TimeZones.Resolve(command.TimeZone) is { } zone
+            ? new ZoneChange(FixedZone: zone)
+            : new ZoneChange(Error: Error.Validation(
+                TimeZones.InvalidCode, "The time zone must be an IANA identifier such as America/Bogota."));
     }
 }

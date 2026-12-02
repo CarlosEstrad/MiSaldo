@@ -4,6 +4,7 @@ using MiSaldo.Api.Common;
 using MiSaldo.Application.Abstractions;
 using MiSaldo.Application.Accounts;
 using MiSaldo.Application.Categories;
+using MiSaldo.Application.Common;
 using MiSaldo.Application.Dashboard;
 using MiSaldo.Application.Movements;
 using MiSaldo.Application.Periods;
@@ -48,6 +49,9 @@ public static class ServiceRegistration
         }
 
         var jwtOptions = ReadJwtOptions(configuration);
+
+        // Every user's "today" needs the system zone database (spec 07, design H1).
+        TimeZones.EnsureAvailable();
 
         // Email and web-client settings are checked before anything else is wired,
         // so a bad deployment fails at startup, not on the first registration.

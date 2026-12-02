@@ -34,7 +34,8 @@ public sealed class AuthController : ApiControllerBase
                 request.Gender,
                 request.AcceptsPrivacyPolicy,
                 request.AcceptsTerms,
-                request.Language),
+                request.Language,
+                request.TimeZone),
             cancellationToken);
 
         return result.IsSuccess
@@ -90,7 +91,7 @@ public sealed class AuthController : ApiControllerBase
     public async Task<IActionResult> Login(
         LoginRequest request, [FromServices] LoginHandler handler, CancellationToken cancellationToken)
     {
-        var result = await handler.HandleAsync(new LoginCommand(request.Email, request.Password), cancellationToken);
+        var result = await handler.HandleAsync(new LoginCommand(request.Email, request.Password, request.TimeZone), cancellationToken);
         return result.IsSuccess ? Session(result.Value) : Failure(result.Error!);
     }
 

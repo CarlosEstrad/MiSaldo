@@ -3,7 +3,11 @@ using MiSaldo.Application.Common;
 
 namespace MiSaldo.Application.Accounts;
 
-public sealed record LoginCommand(string Email, string Password)
+/// <summary>
+/// The credentials, and the IANA time zone of the device signing in, if it
+/// sent one (RF-CFG-04): it becomes the user's zone unless they fixed one.
+/// </summary>
+public sealed record LoginCommand(string Email, string Password, string? TimeZone = null)
 {
     public override string ToString() => Redaction.Of(nameof(LoginCommand));
 }
@@ -100,7 +104,16 @@ public sealed class LoginHandler
         }
 
         credential.RegisterSuccessfulLogin();
-        var session = SessionTokens.Issue(
+
+        // The user's "today" follows the device they sign in with. An unknown
+        // zone is ignored: it must never stop a sign-in (spec 07, R1.3).
+        if (TimeZones.Resolve(command.TimeZone) is { } zone
+            && await _users.GetSettingsAsync(credential.UserId, cancellationToken) is { } settings)
+        {
+            settings.ApplyDeviceTimeZone(zone);
+        }
+
+var session = SessionTokens.Issue(
             _auth, _tokens, credential.UserId, credential.EmailVerified, now, _tokens.CreateOpaqueToken());
 
         try
