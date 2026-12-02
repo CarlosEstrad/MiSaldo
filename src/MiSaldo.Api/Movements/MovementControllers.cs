@@ -6,32 +6,59 @@ using MiSaldo.Application.Dashboard;
 using MiSaldo.Application.Movements;
 using MiSaldo.Application.Periods;
 using MiSaldo.Domain.Expenses;
+using MiSaldo.Domain.Incomes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace MiSaldo.Api.Movements;
 
-/// <summary>Body of <c>POST /incomes</c>. <c>value</c> is a decimal string such as "1500000" or "12.50".</summary>
+/// <summary>
+/// Body of <c>POST /incomes</c>. <c>value</c> is a decimal string such as
+/// "1500000" or "12.50". <c>type</c> is optional ("Other" when left out);
+/// <c>notes</c> are optional, up to 500 characters.
+/// </summary>
 public sealed record CreateIncomeRequest(
     [Required] string Description,
     [Required] string Value,
     [Required] DateOnly? Date,
     [Required] string Source,
     bool Received,
-    DateOnly? ReceivedDate);
+    DateOnly? ReceivedDate,
+    IncomeType? Type = null,
+    string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(CreateIncomeRequest));
+}
 
-/// <summary>Body of <c>PUT /incomes/{id}</c>.</summary>
-public sealed record UpdateIncomeRequest([Required] string Description, [Required] string Value, [Required] DateOnly? Date, [Required] string Source);
+/// <summary>Body of <c>PUT /incomes/{id}</c>. <c>type</c> and <c>notes</c> left out keep their values; empty notes remove them.</summary>
+public sealed record UpdateIncomeRequest(
+    [Required] string Description,
+    [Required] string Value,
+    [Required] DateOnly? Date,
+    [Required] string Source,
+    IncomeType? Type = null,
+    string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(UpdateIncomeRequest));
+}
 
 /// <summary>Body of <c>POST /incomes/{id}/receive</c>; without a date, today is used.</summary>
 public sealed record MarkReceivedRequest(DateOnly? ReceivedDate);
 
-/// <summary>Body of <c>POST /expenses</c> and <c>PUT /expenses/{id}</c>.</summary>
+/// <summary>
+/// Body of <c>POST /expenses</c> and <c>PUT /expenses/{id}</c>. <c>notes</c> are
+/// optional, up to 500 characters; on a PUT, left out they keep their value and
+/// empty they are removed.
+/// </summary>
 public sealed record ExpenseRequest(
     [Required] string Name,
     [Required] Guid? CategoryId,
     [Required] string Budgeted,
     [Required] DateOnly? Date,
-    [Required] ExpenseType? Type);
+    [Required] ExpenseType? Type,
+    string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(ExpenseRequest));
+}
 
 /// <summary>Body of <c>POST /expenses/{id}/payments</c>.</summary>
 public sealed record PaymentRequest([Required] string Value, [Required] DateOnly? Date);
@@ -105,7 +132,8 @@ public sealed class IncomesController : ApiControllerBase
         CreateIncomeRequest request, [FromServices] IncomeHandlers handlers, CancellationToken cancellationToken)
     {
         var result = await handlers.CreateAsync(
-            new CreateIncomeCommand(request.Description, request.Value, request.Date!.Value, request.Source, request.Received, request.ReceivedDate),
+            new CreateIncomeCommand(
+                request.Description, request.Value, request.Date!.Value, request.Source, request.Received, request.ReceivedDate, request.Type, request.Notes),
             cancellationToken);
         return result.IsSuccess
             ? CreatedAtAction(nameof(Get), new { id = result.Value.Id }, result.Value)
@@ -121,7 +149,8 @@ public sealed class IncomesController : ApiControllerBase
         Guid id, UpdateIncomeRequest request, [FromServices] IncomeHandlers handlers, CancellationToken cancellationToken)
     {
         var result = await handlers.UpdateAsync(
-            new UpdateIncomeCommand(id, request.Description, request.Value, request.Date!.Value, request.Source), cancellationToken);
+            new UpdateIncomeCommand(id, request.Description, request.Value, request.Date!.Value, request.Source, request.Type, request.Notes),
+            cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error!);
     }
 
@@ -196,7 +225,7 @@ public sealed class ExpensesController : ApiControllerBase
     public async Task<IActionResult> Create(ExpenseRequest request, [FromServices] ExpenseHandlers handlers, CancellationToken cancellationToken)
     {
         var result = await handlers.CreateAsync(
-            new CreateExpenseCommand(request.Name, request.CategoryId!.Value, request.Budgeted, request.Date!.Value, request.Type!.Value),
+            new CreateExpenseCommand(request.Name, request.CategoryId!.Value, request.Budgeted, request.Date!.Value, request.Type!.Value, request.Notes),
             cancellationToken);
         return result.IsSuccess
             ? CreatedAtAction(nameof(Get), new { id = result.Value.Id }, result.Value)
@@ -212,7 +241,7 @@ public sealed class ExpensesController : ApiControllerBase
         Guid id, ExpenseRequest request, [FromServices] ExpenseHandlers handlers, CancellationToken cancellationToken)
     {
         var result = await handlers.UpdateAsync(
-            new UpdateExpenseCommand(id, request.Name, request.CategoryId!.Value, request.Budgeted, request.Date!.Value, request.Type!.Value),
+            new UpdateExpenseCommand(id, request.Name, request.CategoryId!.Value, request.Budgeted, request.Date!.Value, request.Type!.Value, request.Notes),
             cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error!);
     }

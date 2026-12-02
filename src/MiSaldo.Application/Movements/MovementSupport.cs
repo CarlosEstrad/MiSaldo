@@ -55,6 +55,12 @@ public static class AmountParser
 /// <summary>Checks the free-text fields of a movement against the column limits.</summary>
 internal static class TextField
 {
+    /// <summary>Optional notes: blank is fine, longer than the limit is not (spec 07, R4.1).</summary>
+    public static Error? ValidateNotes(string? notes, string code) =>
+        notes is not null && notes.Trim().Length > MovementNotes.MaxLength
+            ? Error.Validation(code, $"The notes must have at most {MovementNotes.MaxLength} characters.")
+            : null;
+
     public static Error? Validate(string? value, string code, string name, int maxLength) =>
         string.IsNullOrWhiteSpace(value) || value.Trim().Length > maxLength
             ? Error.Validation(code, $"The {name} is required and must have at most {maxLength} characters.")

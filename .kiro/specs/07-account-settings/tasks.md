@@ -70,7 +70,7 @@ pruebas pasan. Las tareas marcadas con 🐳 necesitan **Docker corriendo**
     libre); contraseña incorrecta cuenta el intento y bloquea.
   - _Requisitos: R3.1–R3.7, R6.3, R6.4_
 
-- [ ] 6. 🐳 Observaciones y tipo de ingreso en la API
+- [x] 6. 🐳 Observaciones y tipo de ingreso en la API
   - `notes` en ingresos y gastos, `type` en ingresos, en crear, editar y
     consultar; redacción de los `record` de petición y comando (H14).
   - Pruebas: crear, editar y consultar; notas de más de 500 caracteres y tipo

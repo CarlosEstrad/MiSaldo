@@ -12,16 +12,35 @@ public sealed record IncomeDto(
     DateOnly Date,
     string Source,
     IncomeStatus Status,
-    DateOnly? ReceivedDate);
+    DateOnly? ReceivedDate,
+    IncomeType Type,
+    string? Notes)
+{
+    // The notes are the user's own words: never print them (spec 07, R4.3).
+    public override string ToString() => Redaction.Of(nameof(IncomeDto));
+}
 
 /// <summary>
 /// A new income. When <see cref="Received"/> is true it counts toward the cash
 /// on <see cref="ReceivedDate"/>, or on <see cref="Date"/> if none is given
 /// (RF-ING-02, RF-ING-03).
 /// </summary>
-public sealed record CreateIncomeCommand(string Description, string Value, DateOnly Date, string Source, bool Received, DateOnly? ReceivedDate);
+public sealed record CreateIncomeCommand(
+    string Description, string Value, DateOnly Date, string Source, bool Received, DateOnly? ReceivedDate,
+    IncomeType? Type = null, string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(CreateIncomeCommand));
+}
 
-public sealed record UpdateIncomeCommand(Guid Id, string Description, string Value, DateOnly Date, string Source);
+/// <summary>
+/// Edits an income. <see cref="Type"/> and <see cref="Notes"/> left out (null)
+/// keep their values; empty notes remove them.
+/// </summary>
+public sealed record UpdateIncomeCommand(
+    Guid Id, string Description, string Value, DateOnly Date, string Source, IncomeType? Type = null, string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(UpdateIncomeCommand));
+}
 
 /// <summary>
 /// The current user's incomes (RF-ING-01 to RF-ING-05). Indicators are never
@@ -34,6 +53,8 @@ public sealed class IncomeHandlers
     public const string NotFoundCode = "income.not_found";
     public const string InvalidDescriptionCode = "income.invalid_description";
     public const string InvalidSourceCode = "income.invalid_source";
+    public const string InvalidNotesCode = "income.invalid_notes";
+    public const string InvalidTypeCode = "income.invalid_type";
 
     private readonly IIncomeRepository _incomes;
     private readonly IUserRepository _users;
@@ -94,7 +115,7 @@ public sealed class IncomeHandlers
             return Result.Failure<IncomeDto>(CurrentUserErrors.NoUser);
         }
 
-        if (ValidateText(command.Description, command.Source) is { } invalid)
+        if ((ValidateText(command.Description, command.Source) ?? ValidateDetails(command.Type, command.Notes)) is { } invalid)
         {
             return Result.Failure<IncomeDto>(invalid);
         }
@@ -119,7 +140,9 @@ public sealed class IncomeHandlers
             command.Date,
             command.Source.Trim(),
             command.Received ? IncomeStatus.Received : IncomeStatus.Planned,
-            receivedDate);
+            receivedDate,
+            command.Type ?? IncomeType.Other,
+            command.Notes);
         _incomes.Add(income);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success(ToDto(income));
@@ -133,7 +156,7 @@ public sealed class IncomeHandlers
             return Result.Failure<IncomeDto>(CurrentUserErrors.NoUser);
         }
 
-        if (ValidateText(command.Description, command.Source) is { } invalid)
+        if ((ValidateText(command.Description, command.Source) ?? ValidateDetails(command.Type, command.Notes)) is { } invalid)
         {
             return Result.Failure<IncomeDto>(invalid);
         }
@@ -158,6 +181,7 @@ public sealed class IncomeHandlers
         }
 
         income.Update(command.Description.Trim(), value.Value, command.Date, command.Source.Trim());
+        income.UpdateDetails(command.Type ?? income.Type, command.Notes ?? income.Notes);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success(ToDto(income));
     }
@@ -213,6 +237,11 @@ public sealed class IncomeHandlers
     private static IEnumerable<DateOnly> DatesOf(IncomeTransaction income) =>
         income.ReceivedDate is { } received ? [income.Date, received] : [income.Date];
 
+    private static Error? ValidateDetails(IncomeType? type, string? notes) =>
+        type is { } t && !Enum.IsDefined(t)
+            ? Error.Validation(InvalidTypeCode, "The income type is not valid.")
+            : TextField.ValidateNotes(notes, InvalidNotesCode);
+
     private static Error? ValidateText(string? description, string? source) =>
         TextField.Validate(description, InvalidDescriptionCode, "description", MaxDescriptionLength)
         ?? TextField.Validate(source, InvalidSourceCode, "source", MaxSourceLength);
@@ -225,5 +254,7 @@ public sealed class IncomeHandlers
         income.Date,
         income.Source,
         income.Status,
-        income.ReceivedDate);
+        income.ReceivedDate,
+        income.Type,
+        income.Notes);
 }

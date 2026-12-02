@@ -21,11 +21,24 @@ public sealed record ExpenseDto(
     ExpenseStatus Status,
     string TotalPaid,
     string Outstanding,
-    IReadOnlyList<PaymentDto> Payments);
+    IReadOnlyList<PaymentDto> Payments,
+    string? Notes)
+{
+    // The notes are the user's own words: never print them (spec 07, R4.3).
+    public override string ToString() => Redaction.Of(nameof(ExpenseDto));
+}
 
-public sealed record CreateExpenseCommand(string Name, Guid CategoryId, string Budgeted, DateOnly Date, ExpenseType Type);
+public sealed record CreateExpenseCommand(string Name, Guid CategoryId, string Budgeted, DateOnly Date, ExpenseType Type, string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(CreateExpenseCommand));
+}
 
-public sealed record UpdateExpenseCommand(Guid Id, string Name, Guid CategoryId, string Budgeted, DateOnly Date, ExpenseType Type);
+/// <summary>Edits an expense. <see cref="Notes"/> left out (null) keeps them; empty notes remove them.</summary>
+public sealed record UpdateExpenseCommand(
+    Guid Id, string Name, Guid CategoryId, string Budgeted, DateOnly Date, ExpenseType Type, string? Notes = null)
+{
+    public override string ToString() => Redaction.Of(nameof(UpdateExpenseCommand));
+}
 
 public sealed record AddPaymentCommand(Guid ExpenseId, string Value, DateOnly Date, string? IdempotencyKey);
 
@@ -44,6 +57,7 @@ public sealed class ExpenseHandlers
     public const string NotFoundCode = "expense.not_found";
     public const string InvalidNameCode = "expense.invalid_name";
     public const string InvalidTypeCode = "expense.invalid_type";
+    public const string InvalidNotesCode = "expense.invalid_notes";
     public const string InvalidCategoryCode = "expense.invalid_category";
     public const string HasPaymentsCode = "expense.has_payments";
     public const string InvalidIdempotencyKeyCode = "payment.invalid_idempotency_key";
@@ -111,7 +125,8 @@ public sealed class ExpenseHandlers
             return Result.Failure<ExpenseDto>(CurrentUserErrors.NoUser);
         }
 
-        if (await ValidateAsync(command.Name, command.Type, command.CategoryId, currentCategoryId: null, cancellationToken) is { } invalid)
+        if ((TextField.ValidateNotes(command.Notes, InvalidNotesCode)
+            ?? await ValidateAsync(command.Name, command.Type, command.CategoryId, currentCategoryId: null, cancellationToken)) is { } invalid)
         {
             return Result.Failure<ExpenseDto>(invalid);
         }
@@ -127,7 +142,7 @@ public sealed class ExpenseHandlers
             return Result.Failure<ExpenseDto>(blocked);
         }
 
-        var expense = new Expense(Guid.NewGuid(), command.Name.Trim(), command.CategoryId, budgeted.Value, command.Date, command.Type);
+        var expense = new Expense(Guid.NewGuid(), command.Name.Trim(), command.CategoryId, budgeted.Value, command.Date, command.Type, command.Notes);
         _expenses.Add(expense);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success(ToDto(expense));
@@ -147,7 +162,8 @@ public sealed class ExpenseHandlers
             return Result.Failure<ExpenseDto>(NotFound);
         }
 
-        if (await ValidateAsync(command.Name, command.Type, command.CategoryId, expense.CategoryId, cancellationToken) is { } invalid)
+        if ((TextField.ValidateNotes(command.Notes, InvalidNotesCode)
+            ?? await ValidateAsync(command.Name, command.Type, command.CategoryId, expense.CategoryId, cancellationToken)) is { } invalid)
         {
             return Result.Failure<ExpenseDto>(invalid);
         }
@@ -165,6 +181,7 @@ public sealed class ExpenseHandlers
         }
 
         expense.Update(command.Name.Trim(), command.CategoryId, budgeted.Value, command.Date, command.Type);
+        expense.UpdateNotes(command.Notes ?? expense.Notes);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success(ToDto(expense));
     }
@@ -319,5 +336,6 @@ public sealed class ExpenseHandlers
         expense.Status(),
         MoneyText.Format(expense.TotalPaid()),
         MoneyText.Format(expense.Outstanding()),
-        expense.Payments.OrderBy(p => p.Date).Select(ToDto).ToList());
+        expense.Payments.OrderBy(p => p.Date).Select(ToDto).ToList(),
+        expense.Notes);
 }
