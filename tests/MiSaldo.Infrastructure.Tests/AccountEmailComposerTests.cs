@@ -151,6 +151,69 @@ public class AccountEmailComposerTests
         }
     }
 
+    // --- Spec 07, task 4: email change ---
+
+    [Theory]
+    [InlineData("es", "Confirma tu nuevo correo en MiSaldo", "24 horas", "se cerrarán todas tus sesiones")]
+    [InlineData("en", "Confirm your new email for MiSaldo", "24 hours", "signs you out of every session")]
+    public void The_email_change_confirmation_links_to_its_page_and_warns_about_the_sessions(
+        string language, string subject, string validFor, string sessions)
+    {
+        var email = Composer().Compose(AccountEmailKind.EmailChangeConfirmation, Message(language, TimeSpan.FromHours(24)));
+        var link = $"{Frontend}/confirm-email-change?token=tok_abc-123";
+
+        Assert.Equal(subject, email.Subject);
+        Assert.Contains(link, email.Text, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{link}\"", email.Html, StringComparison.Ordinal);
+        Assert.Contains(validFor, email.Text, StringComparison.Ordinal);
+        Assert.Contains(sessions, email.Text, StringComparison.Ordinal);
+        Assert.Contains(sessions, email.Html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("es", "Se pidió cambiar el correo de tu cuenta en MiSaldo", "cámbiala")]
+    [InlineData("en", "A change of your MiSaldo email was requested", "change it")]
+    public void The_notice_names_the_new_address_masked_and_has_no_link(string language, string subject, string advice)
+    {
+        var notice = new AccountNoticeMessage(Guid.NewGuid(), "ana@example.com", language, "n***@gmail.com");
+
+        var email = Composer().Compose(notice);
+
+        Assert.Equal(subject, email.Subject);
+        foreach (var body in new[] { email.Text, email.Html })
+        {
+            Assert.Contains("n***@gmail.com", body, StringComparison.Ordinal);
+            Assert.Contains(advice, body, StringComparison.Ordinal);
+            Assert.DoesNotContain("token=", body, StringComparison.Ordinal);
+            Assert.DoesNotContain(Frontend, body, StringComparison.Ordinal);
+            Assert.DoesNotContain("{{", body, StringComparison.Ordinal);
+        }
+
+        Assert.Contains($"<html lang=\"{language}\">", email.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_masked_address_is_html_encoded_in_the_notice()
+    {
+        var email = Composer().Compose(new AccountNoticeMessage(Guid.NewGuid(), "ana@example.com", "en", "<b>@x.com"));
+        Assert.Contains("&lt;b&gt;@x.com", email.Html, StringComparison.Ordinal);
+        Assert.Contains("<b>@x.com", email.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_notice_cannot_be_composed_as_an_email_with_a_link()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            Composer().Compose(AccountEmailKind.EmailChangeNotice, Message("es", TimeSpan.FromHours(1))));
+    }
+
+    [Fact]
+    public void An_unknown_notice_language_falls_back_to_spanish()
+    {
+        var email = Composer().Compose(new AccountNoticeMessage(Guid.NewGuid(), "ana@example.com", "fr", "n***@gmail.com"));
+        Assert.Equal("Se pidió cambiar el correo de tu cuenta en MiSaldo", email.Subject);
+    }
+
     [Fact]
     public void The_composed_email_never_prints_its_link()
     {

@@ -74,6 +74,29 @@ public sealed class SmtpAccountNotifierTests : IClassFixture<MailpitFixture>
     }
 
     [Fact]
+    public async Task The_email_change_confirmation_and_notice_reach_their_inboxes()
+    {
+        var current = UniqueEmail();
+        var next = UniqueEmail();
+        var confirmation = Message(next, "en", TimeSpan.FromHours(24));
+        var notifier = Notifier(_mailpit.Options());
+
+        await notifier.SendEmailChangeConfirmationAsync(confirmation, Ct);
+        await notifier.SendEmailChangeNoticeAsync(
+            new AccountNoticeMessage(confirmation.UserId, current, "es", MiSaldo.Application.Common.EmailMask.Mask(next)), Ct);
+
+        var toNew = await _mailpit.Client.WaitForMessageToAsync(next, Ct);
+        Assert.Equal("Confirm your new email for MiSaldo", toNew.Subject);
+        Assert.Contains($"{Frontend}/confirm-email-change?token={confirmation.Token}", toNew.Text, StringComparison.Ordinal);
+
+        var toCurrent = await _mailpit.Client.WaitForMessageToAsync(current, Ct);
+        Assert.Equal("Se pidió cambiar el correo de tu cuenta en MiSaldo", toCurrent.Subject);
+        Assert.Contains("u***@example.com", toCurrent.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(next, toCurrent.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(next, toCurrent.Html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_server_that_is_down_does_not_fail_the_caller_and_leaks_nothing()
     {
         var logger = new ListLogger<SmtpAccountNotifier>();

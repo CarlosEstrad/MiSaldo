@@ -1,0 +1,11 @@
+Hola:
+
+Pediste usar este correo para tu cuenta en MiSaldo. Para confirmarlo, abre este enlace:
+
+{{Link}}
+
+El enlace funciona una sola vez y vence en {{ValidFor}}. Al confirmar, se cerrarán todas tus sesiones y deberás entrar de nuevo con este correo.
+
+Si no pediste este cambio, ignora este correo: el correo de tu cuenta no cambiará.
+
+— MiSaldo

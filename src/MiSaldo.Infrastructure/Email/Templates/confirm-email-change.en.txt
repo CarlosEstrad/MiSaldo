@@ -1,0 +1,11 @@
+Hi,
+
+You asked to use this email for your MiSaldo account. To confirm it, open this link:
+
+{{Link}}
+
+The link works once and expires in {{ValidFor}}. Confirming signs you out of every session, and you will sign in again with this email.
+
+If you did not ask for this change, ignore this email: the email of your account will not change.
+
+— MiSaldo

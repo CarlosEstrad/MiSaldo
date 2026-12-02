@@ -1,0 +1,9 @@
+Hola:
+
+Se pidió cambiar el correo de tu cuenta en MiSaldo a {{MaskedEmail}}. El cambio solo se hará si se confirma desde ese buzón.
+
+Si fuiste tú, no tienes que hacer nada más.
+
+Si no fuiste tú, alguien conoce tu contraseña: cámbiala cuanto antes desde la aplicación. Mientras el cambio no se confirme, tu cuenta sigue usando este correo.
+
+— MiSaldo

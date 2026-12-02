@@ -4,5 +4,7 @@
   "hour": "hora",
   "hours": "horas",
   "minute": "minuto",
-  "minutes": "minutos"
+  "minutes": "minutos",
+  "confirm-email-change.subject": "Confirma tu nuevo correo en MiSaldo",
+  "email-change-notice.subject": "Se pidió cambiar el correo de tu cuenta en MiSaldo"
 }

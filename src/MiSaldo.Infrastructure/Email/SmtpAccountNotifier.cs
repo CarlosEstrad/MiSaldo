@@ -43,11 +43,24 @@ public sealed class SmtpAccountNotifier : IAccountNotifier
     public Task SendPasswordResetAsync(AccountTokenMessage message, CancellationToken cancellationToken = default) =>
         SendAsync(AccountEmailKind.PasswordReset, message, cancellationToken);
 
-    private async Task SendAsync(AccountEmailKind kind, AccountTokenMessage message, CancellationToken cancellationToken)
+    public Task SendEmailChangeConfirmationAsync(AccountTokenMessage message, CancellationToken cancellationToken = default) =>
+        SendAsync(AccountEmailKind.EmailChangeConfirmation, message, cancellationToken);
+
+    public Task SendEmailChangeNoticeAsync(AccountNoticeMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var domain = RecipientDomain(message.Email);
-        var email = _composer.Compose(kind, message);
+        return DeliverAsync(AccountEmailKind.EmailChangeNotice, message.Email, _composer.Compose(message), cancellationToken);
+    }
+
+    private Task SendAsync(AccountEmailKind kind, AccountTokenMessage message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return DeliverAsync(kind, message.Email, _composer.Compose(kind, message), cancellationToken);
+    }
+
+    private async Task DeliverAsync(AccountEmailKind kind, string recipient, AccountEmail email, CancellationToken cancellationToken)
+    {
+        var domain = RecipientDomain(recipient);
         using var mime = new MimeMessage
         {
             Subject = email.Subject,
@@ -55,7 +68,7 @@ public sealed class SmtpAccountNotifier : IAccountNotifier
         };
         // Host and sender are checked at startup (SmtpOptions.Validate), so they are set here.
         mime.From.Add(new MailboxAddress(_options.FromName, _options.FromAddress!));
-        mime.To.Add(MailboxAddress.Parse(message.Email));
+        mime.To.Add(MailboxAddress.Parse(recipient));
 
         // The whole exchange (connect, authenticate, send) shares one deadline (R3.3).
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

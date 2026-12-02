@@ -53,7 +53,7 @@ pruebas pasan. Las tareas marcadas con 🐳 necesitan **Docker corriendo**
     ingreso recibido y las reglas de escritura siguen la zona del usuario.
   - _Requisitos: R1.6, R1.7, R6.1_
 
-- [ ] 4. Correos del cambio de correo
+- [x] 4. Correos del cambio de correo
   - Plantillas `confirm-email-change` y `email-change-notice` en español e
     inglés, texto y HTML; dos métodos nuevos en `IAccountNotifier` y sus
     implementaciones (SMTP, en memoria y la de pruebas).

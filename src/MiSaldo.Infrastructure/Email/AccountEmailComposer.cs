@@ -11,6 +11,12 @@ public enum AccountEmailKind
 {
     EmailVerification,
     PasswordReset,
+
+    /// <summary>The link that confirms a new address, sent to that address (RF-PER-03).</summary>
+    EmailChangeConfirmation,
+
+    /// <summary>The notice to the current address; it has no link (spec 07, R3.3).</summary>
+    EmailChangeNotice,
 }
 
 /// <summary>A ready-to-send email: subject, plain text and HTML (R2.2).</summary>
@@ -50,6 +56,11 @@ public sealed class AccountEmailComposer
     public AccountEmail Compose(AccountEmailKind kind, AccountTokenMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (kind == AccountEmailKind.EmailChangeNotice)
+        {
+            throw new ArgumentException("The email change notice has no link: compose it from an AccountNoticeMessage.", nameof(kind));
+        }
+
         var language = Languages.Contains(message.Language) ? message.Language : FallbackLanguage;
         var template = TemplateName(kind);
         var strings = Strings(language);
@@ -58,16 +69,34 @@ public sealed class AccountEmailComposer
         var validFor = ValidFor(message.ExpiresAt - _clock.UtcNow, strings);
         var subject = strings[$"{template}.subject"];
 
-        var text = Fill(Load($"{template}.{language}.txt"), link, validFor, subject, encode: false);
-        var html = Fill(Load($"{template}.{language}.html"), link, validFor, subject, encode: true);
+        var text = Fill(Load($"{template}.{language}.txt"), link, validFor, subject, maskedEmail: null, encode: false);
+        var html = Fill(Load($"{template}.{language}.html"), link, validFor, subject, maskedEmail: null, encode: true);
         return new AccountEmail(subject, text, html);
     }
 
-    /// <summary>The path of the frontend page, which is also the template name.</summary>
+    /// <summary>The notice to the current address, naming the new one only masked (design H11).</summary>
+    public AccountEmail Compose(AccountNoticeMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var language = Languages.Contains(message.Language) ? message.Language : FallbackLanguage;
+        var template = TemplateName(AccountEmailKind.EmailChangeNotice);
+        var subject = Strings(language)[$"{template}.subject"];
+
+        var text = Fill(Load($"{template}.{language}.txt"), link: null, validFor: null, subject, message.MaskedNewEmail, encode: false);
+        var html = Fill(Load($"{template}.{language}.html"), link: null, validFor: null, subject, message.MaskedNewEmail, encode: true);
+        return new AccountEmail(subject, text, html);
+    }
+
+    /// <summary>
+    /// The template name, which for the emails with a link is also the path of
+    /// the frontend page that consumes the token.
+    /// </summary>
     public static string TemplateName(AccountEmailKind kind) => kind switch
     {
         AccountEmailKind.EmailVerification => "verify-email",
         AccountEmailKind.PasswordReset => "reset-password",
+        AccountEmailKind.EmailChangeConfirmation => "confirm-email-change",
+        AccountEmailKind.EmailChangeNotice => "email-change-notice",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown account email."),
     };
 
@@ -89,14 +118,15 @@ public sealed class AccountEmailComposer
         return $"{minutes.ToString(CultureInfo.InvariantCulture)} {strings[minutes == 1 ? "minute" : "minutes"]}";
     }
 
-    private static string Fill(string template, string link, string validFor, string subject, bool encode)
+    private static string Fill(string template, string? link, string? validFor, string subject, string? maskedEmail, bool encode)
     {
-        string Value(string value) => encode ? WebUtility.HtmlEncode(value) : value;
+        string Value(string? value) => encode ? WebUtility.HtmlEncode(value ?? string.Empty) : value ?? string.Empty;
 
         return template
             .Replace("{{Link}}", Value(link), StringComparison.Ordinal)
             .Replace("{{ValidFor}}", Value(validFor), StringComparison.Ordinal)
-            .Replace("{{Subject}}", Value(subject), StringComparison.Ordinal);
+            .Replace("{{Subject}}", Value(subject), StringComparison.Ordinal)
+            .Replace("{{MaskedEmail}}", Value(maskedEmail), StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string> Strings(string language) =>

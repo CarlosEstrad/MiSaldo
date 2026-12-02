@@ -1,0 +1,9 @@
+Hi,
+
+A change of your MiSaldo email to {{MaskedEmail}} was requested. It only happens if it is confirmed from that inbox.
+
+If it was you, there is nothing else to do.
+
+If it was not you, someone knows your password: change it as soon as you can in the app. Until the change is confirmed, your account keeps using this email.
+
+— MiSaldo
