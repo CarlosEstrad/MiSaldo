@@ -176,7 +176,7 @@ public sealed class IncomeHandlers
             return Result.Failure<IncomeDto>(NotFound);
         }
 
-        var date = receivedDate ?? _rules.Today;
+        var date = receivedDate ?? await _rules.TodayAsync(cancellationToken);
         if (await _rules.CheckAsync(DatesOf(income).Append(date), cancellationToken) is { } blocked)
         {
             return Result.Failure<IncomeDto>(blocked);

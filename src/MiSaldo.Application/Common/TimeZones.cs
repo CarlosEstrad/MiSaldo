@@ -24,6 +24,10 @@ public static partial class TimeZones
         return TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) && zone.HasIanaId ? zone.Id : null;
     }
 
+    /// <summary>The zone for <paramref name="timeZone"/> when it is a known IANA zone; null otherwise.</summary>
+    public static TimeZoneInfo? Find(string? timeZone) =>
+        Resolve(timeZone) is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : null;
+
     /// <summary>
     /// Fails startup when the host cannot resolve the default zone: without a
     /// zone database every user's "today" would be wrong (design H1).

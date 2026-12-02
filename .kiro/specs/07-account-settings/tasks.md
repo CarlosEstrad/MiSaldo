@@ -45,7 +45,7 @@ pruebas pasan. Las tareas marcadas con 🐳 necesitan **Docker corriendo**
     cambiar la zona no mueve fechas.
   - _Requisitos: R1.1–R1.5, R1.8, R2.1, R2.2, R6.2_
 
-- [ ] 3. "Hoy" del usuario
+- [x] 3. "Hoy" del usuario
   - `UserCalendar` por petición; usarlo en `PeriodHandlers` y
     `PeriodWriteRules`. El registro conserva la zona por defecto.
   - Pruebas: reloj fijo con dos zonas a ambos lados de la medianoche (periodo

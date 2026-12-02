@@ -71,23 +71,21 @@ public sealed class PeriodWriteRules
     public const string ClosedCode = "period.closed";
 
     private readonly IPeriodRepository _periods;
-    private readonly IClock _clock;
-    private readonly RegistrationOptions _options;
+    private readonly UserCalendar _calendar;
 
-    public PeriodWriteRules(IPeriodRepository periods, IClock clock, RegistrationOptions options)
+    public PeriodWriteRules(IPeriodRepository periods, UserCalendar calendar)
     {
         _periods = periods;
-        _clock = clock;
-        _options = options;
+        _calendar = calendar;
     }
 
-    /// <summary>"Today" in the launch zone; settings have no time zone yet.</summary>
-    public DateOnly Today => _clock.Today(_options.TimeZone);
+    /// <summary>The user's "today", in their zone (spec 07, R1.6).</summary>
+    public Task<DateOnly> TodayAsync(CancellationToken cancellationToken = default) => _calendar.TodayAsync(cancellationToken);
 
     public async Task<Error?> CheckAsync(IEnumerable<DateOnly> dates, CancellationToken cancellationToken = default)
     {
         var periods = await _periods.ListAsync(cancellationToken);
-        var today = Today;
+        var today = await TodayAsync(cancellationToken);
         foreach (var date in dates.Distinct())
         {
             if (periods.Any(p => p.IsClosed && p.Contains(date)))

@@ -53,9 +53,9 @@ public sealed class PeriodHandlers
     private readonly IIncomeRepository _incomes;
     private readonly IExpenseRepository _expenses;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IClock _clock;
-    private readonly RegistrationOptions _options;
+    private readonly UserCalendar _calendar;
     private readonly ICurrentUserAccessor _currentUser;
+    private DateOnly? _today;
 
     public PeriodHandlers(
         IPeriodRepository periods,
@@ -63,8 +63,7 @@ public sealed class PeriodHandlers
         IIncomeRepository incomes,
         IExpenseRepository expenses,
         IUnitOfWork unitOfWork,
-        IClock clock,
-        RegistrationOptions options,
+        UserCalendar calendar,
         ICurrentUserAccessor currentUser)
     {
         _periods = periods;
@@ -72,15 +71,15 @@ public sealed class PeriodHandlers
         _incomes = incomes;
         _expenses = expenses;
         _unitOfWork = unitOfWork;
-        _clock = clock;
-        _options = options;
+        _calendar = calendar;
         _currentUser = currentUser;
     }
 
     private static Error NotFound { get; } = Error.NotFound(NotFoundCode, "The period was not found.");
 
-    // Settings have no time zone yet, so "today" uses the launch zone, as the age check does.
-    private DateOnly Today => _clock.Today(_options.TimeZone);
+    // The user's "today", in their zone (spec 07, R1.6). Every public method
+    // loads the settings first, which also fixes this date for the request.
+    private DateOnly Today => _today ?? throw new InvalidOperationException("The settings are loaded before today is used.");
 
     public async Task<Result<IReadOnlyList<PeriodDto>>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -278,8 +277,16 @@ public sealed class PeriodHandlers
         return previous is { IsClosed: true, CarriedOver: { } carried } ? carried : 0m;
     }
 
-    private async Task<UserSettings?> SettingsAsync(CancellationToken cancellationToken) =>
-        _currentUser.UserId is { } userId ? await _users.GetSettingsAsync(userId, cancellationToken) : null;
+    private async Task<UserSettings?> SettingsAsync(CancellationToken cancellationToken)
+    {
+        var settings = _currentUser.UserId is { } userId ? await _users.GetSettingsAsync(userId, cancellationToken) : null;
+        if (settings is not null)
+        {
+            _today = _calendar.TodayFor(settings);
+        }
+
+        return settings;
+    }
 
     private static PeriodDto ToDto(FinancialPeriod period, decimal opening, Currency currency, DateOnly today) => new(
         period.Id,

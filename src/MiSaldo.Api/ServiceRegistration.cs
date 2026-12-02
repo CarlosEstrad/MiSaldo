@@ -136,6 +136,7 @@ public static class ServiceRegistration
         services.AddScoped<GetSettingsHandler>();
         services.AddScoped<UpdateSettingsHandler>();
         services.AddScoped<CategoryHandlers>();
+        services.AddScoped<UserCalendar>();
         services.AddScoped<PeriodHandlers>();
         services.AddScoped<PeriodWriteRules>();
         services.AddScoped<IncomeHandlers>();
